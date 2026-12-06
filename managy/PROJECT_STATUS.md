@@ -1,6 +1,6 @@
 # MANAGy — état du projet
 
-Dernière mise à jour : 6 décembre 2026. **En ligne** : https://managy.gabriel-massot31.workers.dev (version `1d12d30f`, premier déploiement).
+Dernière mise à jour : 6 décembre 2026. **En ligne** : https://managy.gabriel-massot31.workers.dev (version `7fe2828f`, refonte du parcours d’acquisition ; migrations `0001` et `0002` appliquées).
 
 ## Hébergement (vérifié le 6 décembre 2026)
 | Élément | Valeur |
