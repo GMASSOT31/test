@@ -14,6 +14,7 @@ Passation vérifiée le 26 novembre 2026 (main `d0cb05e`, production `38a3b32f`)
 - On ne travaille **que sur QUIZy Cloudflare** (`cloudflare/`). `apps-script/` = ancienne version **figée** : ne pas la
   modifier, ne pas la publier, ne jamais la désactiver ni la rediriger (elle reste en ligne).
 - `cartes/` : anciennes pages statiques (servies par GitHub Pages), ne pas toucher.
+- `managy/` : **autre application**, indépendante de QUIZy (analyse de match pour entraîneurs de football ; Worker et base D1 à part, non mise en ligne au 6 décembre 2026). Elle a sa propre documentation : `managy/PROJECT_STATUS.md` et `managy/DECISIONS.md`. Les règles de ce fichier sur le dépôt, les secrets et la coopération s'y appliquent ; le reste décrit QUIZy.
 
 ## 2. Où est quoi (configuration réelle)
 | Élément | Valeur |
