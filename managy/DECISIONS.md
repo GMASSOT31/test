@@ -5,7 +5,7 @@ Chaque choix ci-dessous est le plus simple et le plus réversible compatible ave
 ## Projet et hébergement
 - **Dossier `managy/` dans le dépôt existant**, totalement indépendant de QUIZy (aucun fichier partagé, Worker et base séparés). Déplaçable tel quel dans un dépôt dédié.
 - **Architecture du cahier des charges retenue** : React 19 + TypeScript + Vite, Tailwind 4, Cloudflare Workers avec Static Assets, D1, Recharts, SVG, IndexedDB, Vitest + Playwright. Aucun service payant, aucune IA, aucun envoi de SMS.
-- **Pas de mise en ligne faite** : elle crée des ressources sur le compte Cloudflare (Worker `managy`, base D1) et demande un accès que la session n'avait pas. Procédure dans `PROJECT_STATUS.md`.
+- Mise en ligne le 6 décembre 2026 sur un Worker `managy` et une base D1 `managy` créés pour l'occasion ; rien n'est partagé avec les autres applications du compte.
 
 ## Comptes et sécurité
 - Connexion par e-mail et mot de passe (PBKDF2-SHA-256, 100 000 itérations, sel par compte) ; session par cookie `HttpOnly`, `SameSite=Lax`, jeton haché en base.
