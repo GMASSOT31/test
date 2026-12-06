@@ -7,7 +7,7 @@ import { validCoefficients, xgOf, zoneFromPoint } from '../shared/xg';
 import type { SyncEvent } from '../shared/types';
 import {
   EMPTY, HttpError, activeModel, all, audit, checkEmail, checkPassword, closeSession, createTeam, createUser, currentSeason, currentUser,
-  fail, hashPassword, json, loadEvents, membership, modulesOf, now, one, oneOf, openSession, parse, randomToken, rateLimit, run, safeEqual,
+  fail, hashPassword, json, loadEvents, membership, memberCodeHash, modulesOf, normCode, now, one, oneOf, openSession, parse, randomToken, rateLimit, run, safeEqual,
   sha256, str, thresholds, toInput, uid, type Env, type User,
 } from './lib';
 import { seedDemo } from './demo';
@@ -432,7 +432,7 @@ async function invitation(c: Ctx) {
 route('GET', '/api/invite/:token', 'public', async (c) => {
   const i = await invitation(c);
   if (!i.opened_at) await run(c.env.DB, 'UPDATE invitations SET opened_at=? WHERE id=?', now(), i.id);
-  return { kind: i.kind, inviter: i.inviter, team: i.team, quizDone: !!i.quiz };
+  return { kind: i.kind, inviter: i.inviter, team: i.team, quizDone: !!i.quiz, needCode: !c.user };
 });
 route('POST', '/api/invite/:token/quiz', 'public', async (c) => {
   const i = await invitation(c), ans: Record<string, string> = {};
@@ -444,6 +444,11 @@ route('POST', '/api/invite/:token/activate', 'public', async (c) => {
   const i = await invitation(c);
   let userId = c.user?.id, headers = {};
   if (!userId) {
+    // Première inscription : le code adhérent est indispensable (essais limités par invitation).
+    await rateLimit(c.env.DB, 'code|' + i.id, 10, 600);
+    const expected = await memberCodeHash(c.env);
+    if (!expected) fail(503, 'Les inscriptions ne sont pas encore ouvertes : le code adhérent n’est pas configuré.');
+    if (!safeEqual(await sha256('member|' + normCode(c.body.memberCode)), expected as string)) fail(403, 'Code adhérent incorrect.');
     userId = await createUser(c.env, { email: checkEmail(c.body.email), name: str(c.body.name, 80, 1), password: checkPassword(c.body.password) });
     headers = await openSession(c.req, c.env, userId);
   }
@@ -489,6 +494,7 @@ route('GET', '/api/admin/overview', 'admin', async (c) => {
     modules: Object.fromEntries(MODULE_IDS.map((m) => [m, flags.find((f) => f.scope === 'global' && f.module === m)?.enabled !== 0])),
     moduleUse: Object.fromEntries(MODULE_IDS.map((m) => [m, flags.filter((f) => f.scope === 'team' && f.module === m && f.enabled).length])),
     models: (await all<any>(db, 'SELECT * FROM xg_models ORDER BY category, version DESC')).map((m) => ({ id: m.id, category: m.category, version: m.version, coefficients: parse(m.coefficients), note: m.note, active: !!m.active, createdAt: m.created_at })),
+    memberCode: (await one(db, "SELECT key FROM settings WHERE key='member_code_hash'")) ? 'admin' : (await memberCodeHash(c.env)) ? 'secret' : 'none',
     thresholds: t, defaults: DEFAULT_THRESHOLDS, rules: RULES.map((r) => ({ id: r.id, title: r.title, enabled: !disabled.includes(r.id) })),
     aggregates: zones, audit: await all(db, 'SELECT a.action,a.target,a.detail,a.created_at createdAt,u.name user FROM audit_logs a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.created_at DESC LIMIT 40'),
   };
@@ -583,6 +589,13 @@ route('PUT', '/api/admin/rules', 'admin', async (c) => {
       await run(c.env.DB, "INSERT OR REPLACE INTO diagnostic_rules (id,enabled,params,updated_at) VALUES (?,?,'{}',?)", r.id, c.body.rules[r.id] ? 1 : 0, now());
   }
   await audit(c.env.DB, me(c).id, 'rules.update');
+  return { ok: true };
+});
+route('PUT', '/api/admin/member-code', 'admin', async (c) => {
+  const code = normCode(c.body.code);
+  if (code.length < 6 || code.length > 40) fail(400, 'Le code adhérent doit contenir au moins 6 chiffres ou lettres.');
+  await run(c.env.DB, "INSERT OR REPLACE INTO settings (key,value) VALUES ('member_code_hash',?)", await sha256('member|' + code));
+  await audit(c.env.DB, me(c).id, 'member-code.update');
   return { ok: true };
 });
 route('POST', '/api/admin/demo', 'admin', async (c) => seedDemo(c.env, me(c)));

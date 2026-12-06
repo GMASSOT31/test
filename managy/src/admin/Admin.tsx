@@ -72,6 +72,7 @@ export default function Admin({ go }: { go: (to: string, replace?: boolean) => v
         </Card>)}
       </>}
 
+      {tab === 'Invitations' && <MemberCode state={data.memberCode} act={act} />}
       {tab === 'Invitations' && (data.invitations.length ? data.invitations.map((i: any) => <Card key={i.id}>
         <div className="flex items-center justify-between gap-2"><div className="min-w-0"><div className="truncate font-semibold">{i.kind === 'coach' ? 'Nouvel entraîneur' : `Co-coach · ${i.team}`}</div>
           <div className="text-sm text-mute">par {i.inviter} · {new Date(i.createdAt).toLocaleDateString('fr-FR')}{i.opened ? ' · ouverte' : ''}</div></div>
@@ -103,6 +104,13 @@ export default function Admin({ go }: { go: (to: string, replace?: boolean) => v
   </div>;
 }
 
+function MemberCode({ state, act }: { state: string; act: (fn: () => Promise<any>, ok?: string) => Promise<any> }) {
+  const [code, setCode] = useState('');
+  return <Card><div className="eyebrow mb-1">Code adhérent</div>
+    <p className="text-sm text-mute">Exigé à la création de tout nouveau compte par invitation. {state === 'none' ? <b className="text-warn">Aucun code défini : les inscriptions sont fermées.</b> : state === 'admin' ? 'Un code est en vigueur (défini ici).' : 'Un code est en vigueur (défini à la mise en ligne).'} Il n’est jamais affiché.</p>
+    <form className="mt-2 flex gap-2" onSubmit={async (e) => { e.preventDefault(); await act(() => api('/api/admin/member-code', { method: 'PUT', body: { code } }), 'Code adhérent modifié.'); setCode(''); }}>
+      <input className="field flex-1" type="password" autoComplete="off" placeholder="Nouveau code" aria-label="Nouveau code adhérent" value={code} onChange={(e) => setCode(e.target.value)} /><Btn type="submit" disabled={code.replace(/[^0-9a-z]/gi, '').length < 6}>Modifier</Btn></form></Card>;
+}
 function NewUser({ onDone }: { onDone: (b: { name: string; email: string }) => void }) {
   const [name, setName] = useState(''), [email, setEmail] = useState('');
   return <form className="space-y-3 pb-3" onSubmit={(e) => { e.preventDefault(); onDone({ name, email }); }}>

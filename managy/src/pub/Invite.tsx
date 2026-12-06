@@ -39,7 +39,7 @@ export default function Invite({ token, go }: { token: string | null; go: Go }) 
 }
 
 function Activate({ token, info, logged, go }: { token: string; info: Info; logged: { name: string } | null; go: Go }) {
-  const [f, setF] = useState({ name: '', email: '', password: '', teamName: '', club: '', category: 'U14' }), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const [f, setF] = useState({ memberCode: '', name: '', email: '', password: '', teamName: '', club: '', category: 'U14' }), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true); setError('');
@@ -51,6 +51,8 @@ function Activate({ token, info, logged, go }: { token: string; info: Info; logg
     <p className="mt-1 text-mute">{info.kind === 'cocoach' ? `${info.inviter} vous invite à suivre l’équipe avec lui : mêmes matchs, mêmes analyses, cahier partagé.` : `Invitation de ${info.inviter}. Créez votre compte et votre première équipe.`}</p>
     <form className="mt-6 space-y-3" onSubmit={submit}>
       {logged ? <Card><p>Connecté en tant que <b>{logged.name}</b>. L’équipe sera ajoutée à votre compte.</p></Card> : <>
+        <label className="block"><span className="eyebrow">Code adhérent</span><input className="field mt-1" required inputMode="numeric" autoComplete="off" maxLength={40} value={f.memberCode} onChange={set('memberCode')} />
+          <span className="mt-1 block text-sm text-mute">Transmis par la personne qui vous invite. Sans ce code, l’inscription n’est pas possible.</span></label>
         <label className="block"><span className="eyebrow">Votre prénom et nom</span><input className="field mt-1" required maxLength={80} autoComplete="name" value={f.name} onChange={set('name')} /></label>
         <label className="block"><span className="eyebrow">Adresse e-mail</span><input className="field mt-1" type="email" required autoComplete="username" value={f.email} onChange={set('email')} /></label>
         <label className="block"><span className="eyebrow">Mot de passe (8 caractères minimum)</span><input className="field mt-1" type="password" required minLength={8} autoComplete="new-password" value={f.password} onChange={set('password')} /></label></>}
@@ -73,6 +75,9 @@ function Reveal({ children }: { children: React.ReactNode }) {
 }
 const H = ({ children }: { children: React.ReactNode }) => <h2 className="display text-3xl leading-[1.05]">{children}</h2>;
 const P = ({ children }: { children: React.ReactNode }) => <p className="mt-4 text-lg leading-relaxed text-mute">{children}</p>;
+
+const Price = () => <div className="mt-6 rounded-2xl border border-accent bg-card p-4 text-center" data-testid="price">
+  <div className="eyebrow">Tarif pour les non-adhérents MANAGy</div><div className="display mt-1 text-4xl text-accent">998 € <span className="text-xl text-ink">/ an</span></div></div>;
 
 export function Landing({ invited, onActivate }: { invited: boolean; onActivate: () => void }) {
   return <main className="mx-auto max-w-xl">
@@ -111,8 +116,9 @@ export function Landing({ invited, onActivate }: { invited: boolean; onActivate:
     <Reveal><H>Le football amateur mérite aussi ses outils professionnels.</H>
       <P>MANAGy est une communauté d’entraîneurs curieux, passionnés et désireux de progresser. L’accès se fait uniquement sur invitation.</P>
       {invited ? <><p className="mt-4 text-lg">Si vous êtes ici, c’est qu’un membre de cette communauté a pensé à vous.</p><p className="mt-2 text-lg font-bold">À votre tour de découvrir votre équipe autrement.</p>
+        <Price /><p className="mt-3 text-mute">Votre invitation s’active avec le <b className="text-ink">code adhérent</b> transmis par la personne qui vous invite.</p>
         <Btn big className="glow mt-6 w-full" onClick={onActivate}>Activer mon invitation</Btn></>
-        : <p className="mt-4 rounded-2xl border border-line bg-card p-4 text-lg">Pour rejoindre MANAGy, demandez une invitation à un entraîneur déjà membre.</p>}
+        : <><Price /><p className="mt-4 rounded-2xl border border-line bg-card p-4 text-lg">Pour rejoindre MANAGy, demandez une invitation et son code adhérent à un entraîneur déjà membre.</p></>}
       <p className="mt-4 text-center text-mute">Aucune application à télécharger.<br />Accessible directement depuis votre téléphone.</p>
       <p className="mt-8 text-center text-sm text-mute">MANAGy s’inspire de la démarche des professionnels, avec un modèle simplifié adapté au football amateur : ses chiffres sont des estimations, pas des mesures scientifiques.</p>
       <p className="display mt-6 text-center text-accent">MANAGy — Observez. Comprenez. Progressez.</p></Reveal>

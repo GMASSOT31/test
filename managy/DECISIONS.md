@@ -10,6 +10,8 @@ Chaque choix ci-dessous est le plus simple et le plus réversible compatible ave
 ## Comptes et sécurité
 - Connexion par e-mail et mot de passe (PBKDF2-SHA-256, 100 000 itérations, sel par compte) ; session par cookie `HttpOnly`, `SameSite=Lax`, jeton haché en base.
 - Aucune inscription publique : un compte naît d'une invitation (ou de l'administrateur). Le premier compte (super-administrateur) se crée sur `/installer` avec le secret `SETUP_CODE` du Worker.
+- **Code adhérent** : exigé à la création de tout nouveau compte par invitation (entraîneur comme co-coach). Il vient du secret `MEMBER_CODE` du Worker, ou de l'administrateur (onglet Invitations) ; seule son empreinte est stockée, il n'est jamais affiché ni écrit dans le dépôt. Espaces et points ignorés à la saisie ; 10 essais par invitation et par 10 minutes.
+- La landing page affiche le tarif des non-adhérents : 998 € par an. Aucun paiement en ligne n'est prévu dans l'application.
 - Jetons d'invitation et d'observation aléatoires (160 bits), stockés hachés. Observateur : 48 h, une rencontre, une mission ; révocable. Invitation : 14 jours, usage unique.
 - Toutes les autorisations sont vérifiées par le Worker. Écritures : JSON uniquement et même origine. Limitation de requêtes en base (connexion, installation, liens).
 - **Le super-administrateur ne lit pas les données d'une équipe dont il n'est pas coach** (cloisonnement strict). Il gère comptes, équipes, modules, modèles et ne voit que des agrégats anonymes.

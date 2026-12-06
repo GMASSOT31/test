@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 let pw; try { pw = require('playwright'); } catch { pw = require('/opt/node-tools/node_modules/playwright'); }
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..'), state = join(root, 'tests/e2e/.state'), shots = join(root, 'tests/e2e/shots');
-const PORT = 8799, BASE = `http://localhost:${PORT}`, SETUP = 'code-e2e-' + Math.random().toString(36).slice(2), PW = 'motdepasse-' + Math.random().toString(36).slice(2);
+const PORT = 8799, BASE = `http://localhost:${PORT}`, SETUP = 'code-e2e-' + Math.random().toString(36).slice(2), PW = 'motdepasse-' + Math.random().toString(36).slice(2), CODE = '06' + String(Math.floor(Math.random() * 1e8)).padStart(8, '0');
 const env = { ...process.env, WRANGLER_SEND_METRICS: 'false' }, sh = (c) => execSync(c, { cwd: root, env, stdio: 'pipe' }).toString();
 
 let pass = 0, fail = 0;
@@ -19,7 +19,7 @@ const section = (t) => console.log('• ' + t);
 
 rmSync(state, { recursive: true, force: true }); rmSync(shots, { recursive: true, force: true }); mkdirSync(shots, { recursive: true });
 sh('npx vite build'); sh(`npx wrangler d1 migrations apply managy --local --persist-to ${state}`);
-const server = spawn('npx', ['wrangler', 'dev', '--port', String(PORT), '--persist-to', state, '--var', `SETUP_CODE:${SETUP}`], { cwd: root, env, stdio: 'pipe', detached: true });
+const server = spawn('npx', ['wrangler', 'dev', '--port', String(PORT), '--persist-to', state, '--var', `SETUP_CODE:${SETUP}`, '--var', `MEMBER_CODE:${CODE}`], { cwd: root, env, stdio: 'pipe', detached: true });
 const stop = () => { try { process.kill(-server.pid); } catch { /* déjà arrêté */ } };
 process.on('exit', stop);
 for (let i = 0; i < 60; i++) { try { if ((await fetch(BASE + '/api/setup/status')).ok) break; } catch { /* pas encore prêt */ } await new Promise((r) => setTimeout(r, 500)); }
@@ -67,9 +67,16 @@ try {
   await cp.getByRole('button', { name: 'Découvrir MANAGy' }).click();
   await cp.getByRole('heading', { name: 'Le score ne raconte pas toujours le match.' }).waitFor();
   await cp.screenshot({ path: join(shots, 'landing.png') });
+  ok(/998 €/.test(await cp.getByTestId('price').innerText()) && /non-adhérents/i.test(await cp.getByTestId('price').innerText()), 'tarif non-adhérent affiché sur la landing page');
   await cp.getByRole('button', { name: 'Activer mon invitation' }).scrollIntoViewIfNeeded(); await cp.getByRole('button', { name: 'Activer mon invitation' }).click();
   await cp.getByLabel('Votre prénom et nom').fill('Coach Un'); await cp.getByLabel('Adresse e-mail').fill('coach1@test.fr'); await cp.getByLabel(/Mot de passe/).fill(PW);
-  await cp.getByLabel('Nom de votre équipe').fill('ASPTT U14'); await cp.getByRole('button', { name: 'Créer mon compte' }).click();
+  await cp.getByLabel('Nom de votre équipe').fill('ASPTT U14');
+  const actPath = inv.body.path.replace('/i/', '/api/invite/') + '/activate', acc = { name: 'X', email: 'x@test.fr', password: PW, teamName: 'X' };
+  ok((await call(anon, 'POST', actPath, acc)).status === 403 && (await call(anon, 'POST', actPath, { ...acc, memberCode: '0600000000' })).status === 403, 'inscription refusée sans code adhérent ou avec un code faux');
+  await cp.getByLabel('Code adhérent').fill('0000000000'); await cp.getByRole('button', { name: 'Créer mon compte' }).click();
+  await cp.getByText('Code adhérent incorrect.').waitFor(); ok(true, 'code adhérent faux : message clair');
+  await cp.getByLabel('Code adhérent').fill(CODE.replace(/(..)/g, '$1 ').trim()); // saisi avec des espaces, comme un numéro
+  await cp.getByRole('button', { name: 'Créer mon compte' }).click();
   await cp.getByText('Prochaine rencontre').waitFor();
   ok(await cp.getByText('ASPTT U14').first().isVisible(), 'équipe créée et accueil affiché');
   ok((await call(anon, 'GET', inv.body.path.replace('/i/', '/api/invite/'))).status === 410, 'invitation déjà utilisée refusée');
@@ -203,13 +210,13 @@ try {
   const inv3 = await call(coach, 'POST', '/api/invitations', { kind: 'cocoach', teamId: team1 });
   const co = await browser.newContext(phone), cop = await co.newPage();
   await cop.goto(inv3.body.path); await cop.getByRole('heading', { name: 'Rejoindre ASPTT U14' }).waitFor();
-  await cop.getByLabel('Votre prénom et nom').fill('Coach Deux'); await cop.getByLabel('Adresse e-mail').fill('coach2@test.fr'); await cop.getByLabel(/Mot de passe/).fill(PW);
+  await cop.getByLabel('Code adhérent').fill(CODE); await cop.getByLabel('Votre prénom et nom').fill('Coach Deux'); await cop.getByLabel('Adresse e-mail').fill('coach2@test.fr'); await cop.getByLabel(/Mot de passe/).fill(PW);
   await cop.getByRole('button', { name: 'Rejoindre l’équipe' }).click(); await cop.getByText('Dernière rencontre').waitFor();
   eq((await call(co, 'GET', '/api/matches/' + matchId)).body.stats, (await call(coach, 'GET', '/api/matches/' + matchId)).body.stats, 'les deux coachs retrouvent les mêmes données');
   ok((await call(co, 'POST', '/api/invitations', { kind: 'cocoach', teamId: team1 })).status === 403, 'un co-coach ne peut pas inviter dans l’équipe');
   const inv4 = await call(coach, 'POST', '/api/invitations', { kind: 'coach' });
   const other = await browser.newContext(phone);
-  eq((await call(other, 'POST', inv4.body.path.replace('/i/', '/api/invite/') + '/activate', { name: 'Coach Trois', email: 'coach3@test.fr', password: PW, teamName: 'Autre club U13', category: 'U13' })).status, 200, 'second entraîneur activé');
+  eq((await call(other, 'POST', inv4.body.path.replace('/i/', '/api/invite/') + '/activate', { memberCode: CODE, name: 'Coach Trois', email: 'coach3@test.fr', password: PW, teamName: 'Autre club U13', category: 'U13' })).status, 200, 'second entraîneur activé');
   const team3 = (await call(other, 'GET', '/api/me')).body.teams[0].id;
   for (const [m, p] of [['GET', `/api/teams/${team1}/home`], ['GET', `/api/teams/${team1}/matches`], ['GET', `/api/teams/${team1}/analysis`], ['GET', '/api/matches/' + matchId], ['GET', `/api/teams/${team1}/export`],
     ['POST', `/api/teams/${team1}/matches`], ['DELETE', '/api/matches/' + matchId], ['POST', `/api/matches/${matchId}/observers`], ['PATCH', '/api/teams/' + team1], ['GET', `/api/teams/${team1}/trainings`]])
@@ -309,6 +316,10 @@ try {
   ok((await call(other, 'GET', `/api/teams/${team3}/home`)).status === 401, 'compte suspendu : session fermée');
   ok((await call(other, 'POST', '/api/login', { email: 'coach3@test.fr', password: PW })).status === 403, 'compte suspendu : connexion refusée');
   ok((await call(coach, 'GET', `/api/teams/${team1}/export`)).body.shots.length >= 4, 'export des données de l’équipe');
+  const inv5 = (await call(admin, 'POST', '/api/invitations', { kind: 'coach' })).body.path.replace('/i/', '/api/invite/') + '/activate', acc5 = { name: 'Q', email: 'q@test.fr', password: PW, teamName: 'Q' };
+  eq((await call(admin, 'PUT', '/api/admin/member-code', { code: '99 88 77 66 55' })).status, 200, 'code adhérent modifié par l’administrateur');
+  eq([(await call(anon, 'POST', inv5, { ...acc5, memberCode: CODE })).status, (await call(anon, 'POST', inv5, { ...acc5, memberCode: '9988776655' })).status], [403, 200], 'l’ancien code ne vaut plus, le nouveau ouvre l’inscription');
+  ok(!JSON.stringify((await call(admin, 'GET', '/api/admin/overview')).body).includes('9988776655'), 'le code adhérent n’est jamais renvoyé');
   for (let i = 0; i < 8; i++) await call(anon, 'POST', '/api/login', { email: 'coach1@test.fr', password: 'faux-' + i });
   ok((await call(anon, 'POST', '/api/login', { email: 'coach1@test.fr', password: PW })).status === 429, 'limitation des tentatives de connexion');
 } catch (err) {

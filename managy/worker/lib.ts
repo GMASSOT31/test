@@ -3,7 +3,7 @@ import { DEFAULT_THRESHOLDS, type MatchInput, type Thresholds } from '../shared/
 import { matchStats } from '../shared/stats';
 import type { MatchEvents, Shot, XgModel } from '../shared/types';
 
-export interface Env { DB: D1Database; ASSETS: Fetcher; SETUP_CODE?: string }
+export interface Env { DB: D1Database; ASSETS: Fetcher; SETUP_CODE?: string; MEMBER_CODE?: string }
 export interface User { id: string; email: string; name: string; role: string; status: string; invite_quota: number; founder: number; is_demo: number }
 
 export class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
@@ -51,6 +51,15 @@ export async function rateLimit(db: D1Database, key: string, max: number, window
 }
 export const audit = (db: D1Database, userId: string | null, action: string, target = '', detail = '') =>
   run(db, 'INSERT INTO audit_logs (id,user_id,action,target,detail,created_at) VALUES (?,?,?,?,?,?)', uid(), userId, action, target, detail.slice(0, 500), now());
+
+// ---- Code adhérent : exigé à la création de tout nouveau compte par invitation ----
+export const normCode = (v: unknown) => String(v ?? '').replace(/[^0-9a-z]/gi, '').toLowerCase();
+/** Empreinte du code en vigueur : celui défini par l'administrateur, sinon le secret MEMBER_CODE du Worker. */
+export async function memberCodeHash(env: Env): Promise<string | null> {
+  const s = await one<{ value: string }>(env.DB, "SELECT value FROM settings WHERE key='member_code_hash'");
+  if (s?.value) return s.value;
+  return env.MEMBER_CODE && normCode(env.MEMBER_CODE) ? sha256('member|' + normCode(env.MEMBER_CODE)) : null;
+}
 
 // ---- Session ----
 const COOKIE = 'managy_s';
