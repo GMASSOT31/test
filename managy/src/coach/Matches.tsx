@@ -5,9 +5,9 @@ import type { MatchStats, SideStats } from '../../shared/stats';
 import type { MatchEvents, Shot } from '../../shared/types';
 import { api, dateFr, share, today } from '../api';
 import { Btn, Card, Chip, Empty, ErrorBox, Segmented, Sheet, Spinner, cx, useLoad } from '../ui';
-import { DiagnosisCard, KIND_LABELS, ObserverInvite, ShotMap, fr, pct, type Go, type Team } from './shared';
+import { DiagnosisCard, KIND_LABELS, ObserverInvite, ShotMap, XpReport, fr, pct, type Go, type Team } from './shared';
 
-interface Row { id: string; opponent: string; kind: string; date: string; status: string; score: number[]; xg: number[]; shots: number }
+interface Row { demo: boolean; id: string; opponent: string; kind: string; date: string; status: string; score: number[]; xg: number[]; shots: number }
 const STATUS: Record<string, string> = { planned: 'À venir', live: 'En cours', finished: 'Terminé' };
 
 export function Matches({ team, go }: { team: Team; go: Go }) {
@@ -19,7 +19,7 @@ export function Matches({ team, go }: { team: Team; go: Go }) {
     {!data ? <Spinner /> : !data.matches.length ? <Empty>Aucune rencontre pour le moment.<br />Créez votre premier match, puis invitez un parent à l’observer.</Empty>
       : data.matches.map((m) => <Card key={m.id} onClick={() => go('/matchs/' + m.id)}>
         <div className="flex items-center justify-between gap-2 text-sm text-mute"><span>{dateFr(m.date)} · {KIND_LABELS[m.kind]}</span>
-          {m.status !== 'finished' && <Chip tone={m.status === 'live' ? 'accent' : 'mute'}>{STATUS[m.status]}</Chip>}</div>
+          {m.demo ? <Chip tone="warn">Exemple</Chip> : m.status !== 'finished' && <Chip tone={m.status === 'live' ? 'accent' : 'mute'}>{STATUS[m.status]}</Chip>}</div>
         <div className="mt-1 flex items-center gap-2"><span className="min-w-0 flex-1 truncate font-bold">{m.opponent}</span>
           {m.status !== 'planned' && <span className="display text-2xl">{m.score[0]} — {m.score[1]}</span>}</div>
         {m.status === 'finished' && <div className="text-sm text-mute">{m.shots ? <>Score attendu <span className="text-data">{fr(m.xg[0])} — {fr(m.xg[1])}</span> · {m.shots} tirs</> : 'Aucun tir relevé'}</div>}
@@ -55,7 +55,7 @@ export function NewMatch({ team, onClose, onCreated }: { team: Team; onClose: ()
 const Step = ({ children, onClick }: { children: string; onClick: () => void }) => <button type="button" onClick={onClick} className="h-11 w-11 rounded-full border border-line text-xl">{children}</button>;
 
 interface Detail {
-  match: { id: string; opponent: string; kind: string; date: string; status: string; periods: number; periodMinutes: number; opponentLevel: string | null; feeling: any };
+  match: { demo: boolean; id: string; opponent: string; kind: string; date: string; status: string; periods: number; periodMinutes: number; opponentLevel: string | null; feeling: any };
   events: MatchEvents; stats: MatchStats; diagnosis: Diagnosis | null;
   feelingLines: { question: string; feeling: string; data: string; agree: boolean | null }[] | null;
   observers: { id: string; mission: string; active: boolean; lastSeen: number | null; expiresAt: number }[]; models: number[];
@@ -90,6 +90,7 @@ export function MatchDetail({ id, team, go }: { id: string; team: Team; go: Go }
       {s.shotsTotal > 0 && !askFeeling && <div className="mt-1 text-center text-sm text-mute">Score attendu <b className="text-data" data-testid="match-xg">{fr(s.us.xg)} — {fr(s.them.xg)}</b></div>}
       {s.shootout && <div className="mt-1 text-center text-sm">Tirs au but : {s.shootout.us} — {s.shootout.them} <span className="text-mute">(hors statistiques)</span></div>}
     </Card>
+    {m.demo && <p className="rounded-xl border border-warn p-3 text-sm">Match d’exemple, avec des données fictives : il vous montre ce que vous obtiendrez. Il ne compte ni dans vos analyses ni dans vos matchs d’essai. Vous pouvez le supprimer dans les options, en bas de page.</p>}
     {msg && <p role="status" className="rounded-xl bg-card2 p-3 text-sm">{msg}</p>}
 
     {!done && <Card>
@@ -117,6 +118,7 @@ export function MatchDetail({ id, team, go }: { id: string; team: Team; go: Go }
             <div className="flex items-center justify-between gap-2"><span className="font-semibold">{l.question}</span><Chip tone={l.agree == null ? 'mute' : l.agree ? 'accent' : 'data'}>{l.agree == null ? 'Sans donnée' : l.agree ? 'Concordant' : 'À regarder'}</Chip></div>
             <div className="text-sm text-mute">Vous : {l.feeling} · {l.data}</div></div>)}
           <p className="mt-1 text-xs text-mute">Un écart n’est pas une erreur : c’est une invitation à revoir le match sous un autre angle.</p></Card>}
+        <XpReport stats={s} us={team.name} them={m.opponent} demo={m.demo} />
         <Card>
           <div className="eyebrow mb-2">Chiffres du match</div>
           <Compare label="Tirs" a={s.us.shots} b={s.them.shots} />

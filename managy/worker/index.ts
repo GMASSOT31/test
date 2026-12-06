@@ -10,7 +10,8 @@ import {
   fail, hashPassword, json, loadEvents, membership, memberCodeHash, modulesOf, normCode, now, one, oneOf, openSession, parse, randomToken, rateLimit, run, safeEqual,
   sha256, str, thresholds, toInput, uid, type Env, type User,
 } from './lib';
-import { seedDemo } from './demo';
+import { seedDemo, seedExample } from './demo';
+import { OFFER, TRACKED, cleanAnswers } from '../shared/offer';
 
 type Ctx = { req: Request; env: Env; url: URL; p: string[]; body: any; user: User | null; ip: string };
 type Handler = (c: Ctx) => Promise<Response | unknown>;
@@ -59,7 +60,7 @@ async function profile(c: Ctx) {
   const used = (await one<{ n: number }>(c.env.DB, "SELECT COUNT(*) n FROM invitations WHERE inviter_id=? AND kind='coach' AND status!='revoked'", u.id))?.n ?? 0;
   return {
     user: { id: u.id, name: u.name, email: u.email, role: u.role, founder: !!u.founder },
-    teams, invitesLeft: u.role === 'superadmin' ? 99 : Math.max(0, u.invite_quota - used),
+    teams, invitesLeft: u.role === 'superadmin' ? 99 : Math.max(0, u.invite_quota - used), access: await accessOf(c.env, u),
   };
 }
 route('GET', '/api/me', 'public', async (c) => (c.user ? profile(c) : { user: null }));
@@ -116,11 +117,11 @@ route('DELETE', '/api/teams/:id', 'user', async (c) => {
 async function teamInputs(c: Ctx, team: any, scope = 'competitive') {
   const season = await currentSeason(c.env, team.id);
   const kinds = scope === 'training' ? ['training'] : scope === 'all' ? ['official', 'friendly', 'training'] : ['official', 'friendly'];
-  const matches = (await all<any>(c.env.DB, "SELECT * FROM matches WHERE team_id=? AND season_id=? AND status='finished' ORDER BY date, created_at", team.id, season.id)).filter((m) => kinds.includes(m.kind));
+  const matches = (await all<any>(c.env.DB, "SELECT * FROM matches WHERE team_id=? AND season_id=? AND status='finished' AND demo=0 ORDER BY date, created_at", team.id, season.id)).filter((m) => kinds.includes(m.kind));
   const ev = await loadEvents(c.env, 'team_id=?', team.id);
   return { season, matches, ev, inputs: matches.map((m) => toInput(m, ev.get(m.id) ?? EMPTY, team.category)) };
 }
-const brief = (m: any) => ({ id: m.id, opponent: m.opponent, kind: m.kind, venue: m.venue, date: m.date, status: m.status, periods: m.periods, periodMinutes: m.period_minutes, opponentLevel: m.opponent_level });
+const brief = (m: any) => ({ demo: !!m.demo, id: m.id, opponent: m.opponent, kind: m.kind, venue: m.venue, date: m.date, status: m.status, periods: m.periods, periodMinutes: m.period_minutes, opponentLevel: m.opponent_level });
 
 route('GET', '/api/teams/:id/home', 'user', async (c) => {
   const { team } = await membership(c.env, me(c), c.p[0]);
@@ -130,12 +131,12 @@ route('GET', '/api/teams/:id/home', 'user', async (c) => {
   const terr = last5.map((m) => m.territory).filter((v): v is number => v != null);
   const d5 = diagnose(inputs, 'last5', t, disabled);
   const lastM = matches[matches.length - 1], lastI = inputs[inputs.length - 1];
-  const next = await one<any>(c.env.DB, "SELECT * FROM matches WHERE team_id=? AND status!='finished' ORDER BY date DESC, created_at DESC LIMIT 1", team.id);
+  const next = await one<any>(c.env.DB, "SELECT * FROM matches WHERE team_id=? AND status!='finished' AND demo=0 ORDER BY date DESC, created_at DESC LIMIT 1", team.id);
   const axis = await one<any>(c.env.DB, "SELECT * FROM training_objectives WHERE team_id=? AND kind='axis' AND status='active' ORDER BY created_at DESC LIMIT 1", team.id);
   return {
     form: { matches: last5.length, xg: avg('xg'), xgAg: avg('xgAg'), territory: terr.length ? terr.reduce((a, b) => a + b, 0) / terr.length : null },
     diagnosis: d5.matches >= 2 ? d5 : diagnose(inputs, 'last', t, disabled),
-    last: lastM ? { ...brief(lastM), score: [lastI.stats.us.goals, lastI.stats.them.goals], xg: [lastI.stats.us.xg, lastI.stats.them.xg], shots: lastI.stats.shotsTotal } : null,
+    last: lastM ? { ...brief(lastM), score: [lastI.stats.us.goals, lastI.stats.them.goals], xg: [lastI.stats.us.xg, lastI.stats.them.xg], xp: lastI.stats.xp, shots: lastI.stats.shotsTotal } : null,
     next: next ? brief(next) : null, axis: axis ? { id: axis.id, ref: axis.ref, label: axis.label } : null,
   };
 });
@@ -149,6 +150,7 @@ route('GET', '/api/teams/:id/matches', 'user', async (c) => {
 });
 route('POST', '/api/teams/:id/matches', 'user', async (c) => {
   const { team } = await membership(c.env, me(c), c.p[0]);
+  await requireOpen(c.env, team.id);
   const cat = categoryOf(team.category), season = await currentSeason(c.env, team.id), id = uid();
   const periods = Math.min(6, Math.max(1, Number(c.body.periods) || cat.periods)), minutes = Math.min(60, Math.max(3, Number(c.body.periodMinutes) || cat.minutes));
   const date = /^\d{4}-\d{2}-\d{2}$/.test(c.body.date ?? '') ? c.body.date : new Date().toISOString().slice(0, 10);
@@ -402,13 +404,10 @@ const invView = (i: any) => ({
   status: i.status === 'pending' && i.expires_at < now() ? 'expired' : i.status,
 });
 route('POST', '/api/invitations', 'user', async (c) => {
-  const kind = oneOf(c.body.kind, ['coach', 'cocoach']);
-  let teamId: string | null = null;
-  if (kind === 'cocoach') {
-    const { team, role } = await membership(c.env, me(c), str(c.body.teamId, 64, 1));
-    if (role !== 'coach') fail(403, 'Seul un coach principal peut inviter dans l’équipe.');
-    teamId = team.id;
-  } else if ((await profile(c)).invitesLeft <= 0) fail(403, 'Vous avez utilisé toutes vos invitations.');
+  const kind = oneOf(c.body.kind, ['cocoach']); // un autre entraîneur s'invite par le lien personnel de parrainage
+  const { team, role } = await membership(c.env, me(c), str(c.body.teamId, 64, 1));
+  if (role !== 'coach') fail(403, 'Seul un coach principal peut inviter dans l’équipe.');
+  const teamId: string | null = team.id;
   const token = randomToken(20), id = uid();
   await run(c.env.DB, 'INSERT INTO invitations (id,token_hash,kind,team_id,inviter_id,expires_at,created_at) VALUES (?,?,?,?,?,?,?)', id, await sha256(token), kind, teamId, me(c).id, now() + 14 * DAY, now());
   await audit(c.env.DB, me(c).id, 'invite.create', id, kind);
@@ -426,6 +425,7 @@ async function invitation(c: Ctx) {
   if (!i) return fail(404, 'Cette invitation n’existe pas.');
   if (i.status === 'revoked') return fail(410, 'Cette invitation a été annulée.');
   if (i.status === 'used') return fail(410, 'Cette invitation a déjà été utilisée.');
+  if (i.kind !== 'cocoach') return fail(410, 'Cette invitation n’est plus valable. Demandez un nouveau lien à la personne qui vous a invité.');
   if (i.expires_at < now()) return fail(410, 'Cette invitation a expiré.');
   return i;
 }
@@ -434,33 +434,199 @@ route('GET', '/api/invite/:token', 'public', async (c) => {
   if (!i.opened_at) await run(c.env.DB, 'UPDATE invitations SET opened_at=? WHERE id=?', now(), i.id);
   return { kind: i.kind, inviter: i.inviter, team: i.team, quizDone: !!i.quiz, needCode: !c.user };
 });
-route('POST', '/api/invite/:token/quiz', 'public', async (c) => {
-  const i = await invitation(c), ans: Record<string, string> = {};
-  for (const q of QUIZ) if (q.a.includes(c.body.answers?.[q.id])) ans[q.id] = c.body.answers[q.id];
-  await run(c.env.DB, 'UPDATE invitations SET quiz=? WHERE id=?', JSON.stringify(ans), i.id);
-  return { ok: true };
-});
 route('POST', '/api/invite/:token/activate', 'public', async (c) => {
   const i = await invitation(c);
   let userId = c.user?.id, headers = {};
   if (!userId) {
-    // Première inscription : le code adhérent est indispensable (essais limités par invitation).
-    await rateLimit(c.env.DB, 'code|' + i.id, 10, 600);
-    const expected = await memberCodeHash(c.env);
-    if (!expected) fail(503, 'Les inscriptions ne sont pas encore ouvertes : le code adhérent n’est pas configuré.');
-    if (!safeEqual(await sha256('member|' + normCode(c.body.memberCode)), expected as string)) fail(403, 'Code adhérent incorrect.');
-    userId = await createUser(c.env, { email: checkEmail(c.body.email), name: str(c.body.name, 80, 1), password: checkPassword(c.body.password) });
+    await rateLimit(c.env.DB, 'signup|' + c.ip, 8, 3600);
+    userId = await createUser(c.env, { email: checkEmail(c.body.email), name: str(c.body.name, 80, 1), password: checkPassword(c.body.password), membership: 'guest' });
     headers = await openSession(c.req, c.env, userId);
   }
-  let teamId = i.team_id;
-  if (i.kind === 'cocoach') {
-    await run(c.env.DB, 'INSERT OR IGNORE INTO team_memberships (team_id,user_id,role,created_at) VALUES (?,?,?,?)', i.team_id, userId, 'cocoach', now());
-  } else if (c.body.teamName) {
-    teamId = await createTeam(c.env, userId, { name: str(c.body.teamName, 60, 1), club: str(c.body.club ?? '', 60), category: str(c.body.category ?? 'U14', 10) });
-  }
+  await run(c.env.DB, 'INSERT OR IGNORE INTO team_memberships (team_id,user_id,role,created_at) VALUES (?,?,?,?)', i.team_id, userId, 'cocoach', now());
   await run(c.env.DB, "UPDATE invitations SET status='used', used_by=?, used_at=? WHERE id=?", userId, now(), i.id);
   await audit(c.env.DB, userId, 'invite.activate', i.id, i.kind);
-  return json({ ok: true, teamId }, 200, headers);
+  return json({ ok: true, teamId: i.team_id }, 200, headers);
+});
+
+// ---------- Adhésion, expérimentation et parrainage ----------
+const YEAR = OFFER.membershipDays * DAY;
+const track = (env: Env, name: string, variant = '', detail = '') =>
+  run(env.DB, 'INSERT INTO events (id,name,variant,detail,created_at) VALUES (?,?,?,?,?)', uid(), name, variant, detail.slice(0, 60), now());
+const firstName = (n: string) => n.trim().split(/\s+/)[0].slice(0, 30);
+const setting = async (env: Env, key: string) => (await one<{ value: string }>(env.DB, 'SELECT value FROM settings WHERE key=?', key))?.value ?? null;
+
+/** Compte les matchs d'essai : terminés, analysables, hors exemples et hors démonstration. Un match compté le reste. */
+async function syncTrial(env: Env, userId: string) {
+  const rows = await all<any>(env.DB, `SELECT m.*, t.category FROM matches m JOIN teams t ON t.id=m.team_id JOIN team_memberships tm ON tm.team_id=m.team_id
+    WHERE tm.user_id=? AND tm.role='coach' AND t.is_demo=0 AND m.demo=0 AND m.status='finished' AND m.id NOT IN (SELECT match_id FROM trial_matches WHERE user_id=?) ORDER BY m.created_at`, userId, userId);
+  let count = (await one<{ n: number }>(env.DB, 'SELECT COUNT(*) n FROM trial_matches WHERE user_id=?', userId))?.n ?? 0;
+  if (!rows.length) return count;
+  const { t } = await thresholds(env);
+  for (const m of rows) {
+    const ev = (await loadEvents(env, 'id=?', m.id)).get(m.id) ?? EMPTY;
+    if (!analysable(toInput(m, ev, m.category), t)) continue;
+    await run(env.DB, 'INSERT OR IGNORE INTO trial_matches (user_id,match_id,counted_at) VALUES (?,?,?)', userId, m.id, now());
+    count++;
+    if (count === 1) await track(env, 'first_match_completed');
+    if (count === OFFER.trialMatches) await track(env, 'fifth_match_completed');
+  }
+  return count;
+}
+/** Situation d'un compte : ce qu'il peut faire, et ce qu'il faut lui dire. */
+async function accessOf(env: Env, u: User) {
+  const m = await one<any>(env.DB, 'SELECT * FROM memberships WHERE user_id=?', u.id);
+  const sp = await one<any>(env.DB, "SELECT s.*, p.name sponsor, p.share_name share FROM sponsorships s JOIN users p ON p.id=s.sponsor_id WHERE s.sponsee_id=? AND s.status!='ended'", u.id);
+  const base = { type: m?.type ?? 'member', trialCount: 0, trialMax: OFFER.trialMatches, endsAt: (m?.ends_at ?? null) as number | null, sponsored: !!sp,
+    sponsor: sp ? (sp.share ? firstName(sp.sponsor) : 'votre parrain') : null, requested: !!m?.requested_at, renewed: !!sp && !sp.renewal_seen, expiresSoon: false };
+  if (u.role === 'superadmin' || !m) return { ...base, state: 'active' as const, canCreate: true, canSponsor: true };
+  if (m.status === 'stopped') return { ...base, state: 'stopped' as const, canCreate: false, canSponsor: false };
+  if (m.status === 'trial') {
+    const n = await syncTrial(env, u.id), done = n >= OFFER.trialMatches;
+    return { ...base, trialCount: n, state: done ? 'trial_done' as const : 'trial' as const, canCreate: !done, canSponsor: false };
+  }
+  const expired = m.ends_at != null && m.ends_at < now();
+  return { ...base, state: expired ? 'expired' as const : 'active' as const, canCreate: !expired, canSponsor: !expired && m.type !== 'guest' && !u.is_demo,
+    expiresSoon: !expired && m.ends_at != null && m.ends_at - now() < OFFER.renewWindowDays * DAY };
+}
+/** Une équipe reste ouverte tant qu'un de ses coachs principaux a une adhésion ou une expérimentation en cours. */
+async function requireOpen(env: Env, teamId: string) {
+  const coaches = await all<User>(env.DB, "SELECT u.* FROM team_memberships tm JOIN users u ON u.id=tm.user_id WHERE tm.team_id=? AND tm.role='coach'", teamId);
+  for (const u of coaches) if ((await accessOf(env, u)).canCreate) return;
+  fail(402, 'Votre expérimentation est terminée. Confirmez votre adhésion pour enregistrer de nouveaux matchs.');
+}
+async function sponsorByToken(env: Env, token: string) {
+  if (!/^[a-f0-9]{40}$/.test(token)) return null;
+  const u = await one<User & { share_name: number }>(env.DB, "SELECT * FROM users WHERE ref_token=? AND status='active'", token);
+  if (!u || !(await accessOf(env, u)).canSponsor) return null;
+  const limit = Number(await setting(env, 'referral_limit'));
+  if (limit > 0 && ((await one<{ n: number }>(env.DB, "SELECT COUNT(*) n FROM sponsorships WHERE sponsor_id=? AND status!='ended'", u.id))?.n ?? 0) >= limit) return null;
+  return u;
+}
+// Lien personnel : ne révèle que le prénom du parrain, et seulement s'il l'a accepté.
+route('GET', '/api/ref/:token', 'public', async (c) => {
+  await rateLimit(c.env.DB, 'inv|' + c.ip, 60, 60);
+  const s = await sponsorByToken(c.env, c.p[0]);
+  if (!s) return fail(404, 'Cette invitation n’est pas reconnue.');
+  await track(c.env, 'invitation_opened', 'sponsored');
+  return { valid: true, sponsor: s.share_name ? firstName(s.name) : null, needCode: (await setting(c.env, 'require_member_code')) === '1' };
+});
+route('POST', '/api/track', 'public', async (c) => {
+  await rateLimit(c.env.DB, 'track|' + c.ip, 200, 60);
+  await track(c.env, oneOf(c.body.name, TRACKED), c.body.variant === 'sponsored' ? 'sponsored' : 'public', typeof c.body.detail === 'string' ? c.body.detail : '');
+  return { ok: true };
+});
+route('POST', '/api/signup', 'public', async (c) => {
+  await rateLimit(c.env.DB, 'signup|' + c.ip, 8, 3600); // frein aux comptes multiples
+  if (c.user) fail(400, 'Vous êtes déjà connecté.');
+  // Le parrainage est établi ici, côté serveur, à partir du lien : un paramètre modifié ne donne droit à rien.
+  const sponsor = c.body.ref ? await sponsorByToken(c.env, String(c.body.ref)) : null;
+  if (c.body.ref && !sponsor) fail(400, 'Cette invitation n’est plus valable. Vous pouvez essayer MANAGy sans parrainage.');
+  if (sponsor && (await setting(c.env, 'require_member_code')) === '1') {
+    await rateLimit(c.env.DB, 'code|' + c.ip, 10, 600);
+    const expected = await memberCodeHash(c.env);
+    if (!expected || !safeEqual(await sha256('member|' + normCode(c.body.memberCode)), expected)) fail(403, 'Code adhérent incorrect.');
+  }
+  const email = checkEmail(c.body.email), name = str(c.body.name, 80, 1), password = checkPassword(c.body.password);
+  const teamName = str(c.body.teamName, 60, 1), category = str(c.body.category ?? 'U14', 10);
+  const userId = await createUser(c.env, { email, name, password, membership: 'trial' });
+  const teamId = await createTeam(c.env, userId, { name: teamName, club: '', category });
+  if (sponsor) await run(c.env.DB, "INSERT INTO sponsorships (id,sponsor_id,sponsee_id,status,created_at) VALUES (?,?,?,'pending',?)", uid(), sponsor.id, userId, now());
+  const exampleId = await seedExample(c.env, teamId, userId);
+  const quiz = cleanAnswers(c.body.answers), variant = sponsor ? 'sponsored' : 'public';
+  await track(c.env, 'signup_completed', variant, quiz.priority ?? ''); await track(c.env, 'trial_started', variant);
+  await audit(c.env.DB, userId, 'signup', teamId, variant);
+  return json({ ok: true, teamId, exampleId }, 200, await openSession(c.req, c.env, userId));
+});
+route('PATCH', '/api/me', 'user', async (c) => {
+  if (typeof c.body.shareName === 'boolean') await run(c.env.DB, 'UPDATE users SET share_name=? WHERE id=?', c.body.shareName ? 1 : 0, me(c).id);
+  return { ok: true };
+});
+/** Bilan de l'expérimentation, à partir des seules données réellement relevées. */
+route('GET', '/api/membership/review', 'user', async (c) => {
+  const u = me(c), ids = (await all<{ match_id: string }>(c.env.DB, 'SELECT match_id FROM trial_matches WHERE user_id=?', u.id)).map((r) => r.match_id);
+  const teams = await all<any>(c.env.DB, "SELECT t.* FROM teams t JOIN team_memberships tm ON tm.team_id=t.id WHERE tm.user_id=? AND tm.role='coach' AND t.is_demo=0", u.id);
+  const { t, disabled } = await thresholds(c.env);
+  let shots = 0, trainings = 0; const trends: string[] = [], axes: string[] = [];
+  for (const team of teams) {
+    const { inputs } = await teamInputs(c, team, 'all');
+    shots += inputs.reduce((a, i) => a + i.stats.shotsTotal, 0);
+    trainings += (await one<{ n: number }>(c.env.DB, 'SELECT COUNT(*) n FROM training_sessions WHERE team_id=?', team.id))?.n ?? 0;
+    const d = diagnose(inputs, 'season', t, disabled);
+    for (const f of [d.primary, ...d.secondary]) if (f) { trends.push(f.title); axes.push(f.axisLabel); }
+  }
+  return { matches: ids.length, shots, trainings, trends: [...new Set(trends)].slice(0, 3), axes: [...new Set(axes)].slice(0, 3), access: await accessOf(c.env, u) };
+});
+route('POST', '/api/membership/confirm', 'user', async (c) => {
+  const u = me(c), a = await accessOf(c.env, u);
+  if (a.state !== 'trial_done' && a.state !== 'stopped' && a.state !== 'expired') fail(400, 'Votre expérimentation est encore en cours.');
+  const sp = await one<any>(c.env.DB, "SELECT s.*, p.id pid FROM sponsorships s JOIN users p ON p.id=s.sponsor_id WHERE s.sponsee_id=? AND s.status='pending'", u.id);
+  const sponsor = sp && await one<User>(c.env.DB, 'SELECT * FROM users WHERE id=?', sp.sponsor_id);
+  if (!sp || !sponsor || !(await accessOf(c.env, sponsor)).canSponsor) return fail(402, 'Aucun parrainage valide n’est rattaché à votre compte.');
+  const end = now() + YEAR;
+  await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE memberships SET type='sponsored', status='active', started_at=?, ends_at=?, requested_at=NULL, updated_at=? WHERE user_id=?").bind(now(), end, now(), u.id),
+    c.env.DB.prepare("UPDATE sponsorships SET status='active', started_at=?, ends_at=? WHERE id=?").bind(now(), end, sp.id),
+  ]);
+  await track(c.env, 'membership_confirmed', 'sponsored'); await audit(c.env.DB, u.id, 'membership.confirm', sp.id);
+  return { ok: true, endsAt: end };
+});
+// Sans parrainage : aucune souscription en ligne. La demande est transmise à l'administrateur ; rien n'est prélevé.
+route('POST', '/api/membership/request', 'user', async (c) => {
+  await run(c.env.DB, 'UPDATE memberships SET requested_at=?, updated_at=? WHERE user_id=?', now(), now(), me(c).id);
+  await audit(c.env.DB, me(c).id, 'membership.request');
+  return { ok: true };
+});
+route('POST', '/api/membership/stop', 'user', async (c) => {
+  if (me(c).role === 'superadmin') fail(400, 'Compte administrateur.');
+  await run(c.env.DB, "UPDATE memberships SET status='stopped', updated_at=? WHERE user_id=?", now(), me(c).id);
+  await audit(c.env.DB, me(c).id, 'membership.stop');
+  return { ok: true };
+});
+/** Rattacher un parrainage après coup (visiteur venu sans invitation). */
+route('POST', '/api/membership/referral', 'user', async (c) => {
+  const u = me(c), token = (String(c.body.link ?? '').match(/[a-f0-9]{40}/) ?? [''])[0];
+  await rateLimit(c.env.DB, 'refcode|' + u.id, 10, 600);
+  const m = await one<any>(c.env.DB, 'SELECT * FROM memberships WHERE user_id=?', u.id);
+  if (!m || !['trial', 'stopped'].includes(m.status) && !(m.ends_at && m.ends_at < now())) fail(400, 'Votre compte n’a pas besoin de parrainage.');
+  const sponsor = await sponsorByToken(c.env, token);
+  if (!sponsor || sponsor.id === u.id) return fail(404, 'Cette invitation n’est pas reconnue.');
+  if (await one(c.env.DB, "SELECT id FROM sponsorships WHERE sponsor_id=? AND sponsee_id=?", u.id, sponsor.id)) fail(400, 'Deux entraîneurs ne peuvent pas se parrainer l’un l’autre.');
+  await run(c.env.DB, "UPDATE sponsorships SET status='ended' WHERE sponsee_id=? AND status!='active'", u.id);
+  if (await one(c.env.DB, 'SELECT id FROM sponsorships WHERE sponsee_id=?', u.id)) await run(c.env.DB, 'DELETE FROM sponsorships WHERE sponsee_id=?', u.id);
+  await run(c.env.DB, "INSERT INTO sponsorships (id,sponsor_id,sponsee_id,status,created_at) VALUES (?,?,?,'pending',?)", uid(), sponsor.id, u.id, now());
+  if (m.status === 'stopped' || m.type !== 'trial') await run(c.env.DB, "UPDATE memberships SET type='trial', status='trial', updated_at=? WHERE user_id=?", now(), u.id);
+  return { ok: true, sponsor: sponsor.share_name ? firstName(sponsor.name) : null };
+});
+route('POST', '/api/membership/seen', 'user', async (c) => { await run(c.env.DB, 'UPDATE sponsorships SET renewal_seen=1 WHERE sponsee_id=?', me(c).id); return { ok: true }; });
+// Le parrain ne voit de ses filleuls que le prénom, les dates et le statut : jamais leurs données sportives.
+route('GET', '/api/referrals', 'user', async (c) => {
+  const u = me(c), a = await accessOf(c.env, u);
+  let token = (await one<{ ref_token: string | null }>(c.env.DB, 'SELECT ref_token FROM users WHERE id=?', u.id))?.ref_token ?? null;
+  if (a.canSponsor && !token) { token = randomToken(20); await run(c.env.DB, 'UPDATE users SET ref_token=? WHERE id=?', token, u.id); }
+  const rows = await all<any>(c.env.DB, `SELECT s.*, p.name, (SELECT status FROM memberships WHERE user_id=s.sponsee_id) mstatus FROM sponsorships s JOIN users p ON p.id=s.sponsee_id WHERE s.sponsor_id=? AND s.status!='ended' ORDER BY s.created_at DESC`, u.id);
+  const shareName = !!(await one<{ share_name: number }>(c.env.DB, 'SELECT share_name FROM users WHERE id=?', u.id))?.share_name;
+  return {
+    canSponsor: a.canSponsor, path: a.canSponsor && token ? '/invitation/' + token : null, shareName,
+    filleuls: rows.map((s) => {
+      const expired = s.status === 'active' && s.ends_at < now();
+      return { id: s.id, firstName: firstName(s.name), joinedAt: s.created_at, endsAt: s.ends_at as number | null,
+        status: s.status === 'pending' ? (s.mstatus === 'stopped' ? 'stopped' : 'trial') : expired ? 'expired' : 'active',
+        renewable: s.status === 'active' && s.ends_at - now() < OFFER.renewWindowDays * DAY };
+    }),
+  };
+});
+route('POST', '/api/sponsorships/:id/renew', 'user', async (c) => {
+  const s = await one<any>(c.env.DB, "SELECT * FROM sponsorships WHERE id=? AND sponsor_id=? AND status='active'", c.p[0], me(c).id);
+  if (!s) return fail(404, 'Parrainage introuvable.');
+  if (!(await accessOf(c.env, me(c))).canSponsor) fail(403, 'Votre adhésion doit être en cours pour reconduire un parrainage.');
+  if (s.ends_at - now() >= OFFER.renewWindowDays * DAY) fail(400, `La reconduction est possible à partir de ${OFFER.renewWindowDays} jours avant l’échéance.`);
+  const end = Math.max(s.ends_at, now()) + YEAR;
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE sponsorships SET ends_at=?, renewed_at=?, renewal_seen=0 WHERE id=?').bind(end, now(), s.id),
+    c.env.DB.prepare("UPDATE memberships SET status='active', type='sponsored', ends_at=?, updated_at=? WHERE user_id=?").bind(end, now(), s.sponsee_id),
+  ]);
+  await track(c.env, 'sponsorship_renewed'); await audit(c.env.DB, me(c).id, 'sponsorship.renew', s.id);
+  return { ok: true, endsAt: end };
 });
 
 // ---------- Super-administrateur ----------
@@ -485,7 +651,13 @@ route('GET', '/api/admin/overview', 'admin', async (c) => {
       observerLinks: await n(`SELECT COUNT(*) n FROM observer_sessions WHERE created_at>${since}`), observerUsed: await n(`SELECT COUNT(*) n FROM observer_sessions WHERE created_at>${since} AND last_seen IS NOT NULL`),
       liveMatches: await n("SELECT COUNT(*) n FROM matches WHERE status='live'"),
     },
+    funnel: await all(db, `SELECT name, variant, COUNT(*) n FROM events WHERE created_at>${since} GROUP BY name, variant`),
+    answers: await all(db, `SELECT detail, COUNT(*) n FROM events WHERE name='funnel_question_answered' AND created_at>${since} GROUP BY detail ORDER BY n DESC LIMIT 40`),
+    settings: { referralLimit: Number(await setting(c.env, 'referral_limit')) || 0, requireCode: (await setting(c.env, 'require_member_code')) === '1' },
     users: await all(db, `SELECT u.id,u.name,u.email,u.role,u.status,u.invite_quota quota,u.founder,u.is_demo demo,u.created_at createdAt,
+      (SELECT type FROM memberships WHERE user_id=u.id) mtype, (SELECT status FROM memberships WHERE user_id=u.id) mstatus, (SELECT ends_at FROM memberships WHERE user_id=u.id) mends,
+      (SELECT requested_at FROM memberships WHERE user_id=u.id) requested, (SELECT COUNT(*) FROM trial_matches WHERE user_id=u.id) trial,
+      (SELECT p.name FROM sponsorships s JOIN users p ON p.id=s.sponsor_id WHERE s.sponsee_id=u.id AND s.status!='ended') sponsor,
       (SELECT GROUP_CONCAT(t.name, ', ') FROM team_memberships m JOIN teams t ON t.id=m.team_id WHERE m.user_id=u.id) teams FROM users u ORDER BY u.created_at`),
     teams: await all(db, `SELECT t.id,t.name,t.club,t.category,t.archived,t.is_demo demo,
       (SELECT COUNT(*) FROM matches m WHERE m.team_id=t.id) matches,
@@ -509,6 +681,11 @@ route('PATCH', '/api/admin/users/:id', 'admin', async (c) => {
   }
   if (c.body.quota != null) await run(c.env.DB, 'UPDATE users SET invite_quota=? WHERE id=?', int(c.body.quota, 0, 100), u.id);
   if (c.body.name) await run(c.env.DB, 'UPDATE users SET name=? WHERE id=?', str(c.body.name, 80, 1), u.id);
+  if (c.body.membership) { // adhésion accordée par l'administrateur (règlement hors ligne) ou remise en expérimentation
+    const kind = oneOf(c.body.membership, ['paid', 'member', 'trial', 'stopped']);
+    await run(c.env.DB, `INSERT OR REPLACE INTO memberships (user_id,type,status,started_at,ends_at,requested_at,updated_at) VALUES (?,?,?,?,?,NULL,?)`, u.id, kind === 'stopped' ? 'trial' : kind,
+      kind === 'trial' ? 'trial' : kind === 'stopped' ? 'stopped' : 'active', now(), kind === 'paid' ? now() + YEAR : null, now());
+  }
   let password: string | undefined;
   if (c.body.resetPassword) { // mot de passe provisoire, affiché une seule fois à l'administrateur
     password = randomToken(6); const salt = randomToken(16);
@@ -520,7 +697,7 @@ route('PATCH', '/api/admin/users/:id', 'admin', async (c) => {
 });
 route('DELETE', '/api/admin/users/:id', 'admin', async (c) => {
   if (c.p[0] === me(c).id) fail(400, 'Vous ne pouvez pas supprimer votre propre compte.');
-  await c.env.DB.batch(['DELETE FROM sessions WHERE user_id=?', 'DELETE FROM team_memberships WHERE user_id=?', 'DELETE FROM users WHERE id=?'].map((s) => c.env.DB.prepare(s).bind(c.p[0])));
+  await c.env.DB.batch(['DELETE FROM sessions WHERE user_id=?', 'DELETE FROM team_memberships WHERE user_id=?', 'DELETE FROM memberships WHERE user_id=?', 'DELETE FROM trial_matches WHERE user_id=?', "UPDATE sponsorships SET status='ended' WHERE sponsor_id=?1 OR sponsee_id=?1", 'DELETE FROM users WHERE id=?'].map((s) => c.env.DB.prepare(s).bind(c.p[0])));
   await audit(c.env.DB, me(c).id, 'user.delete', c.p[0]);
   return { ok: true };
 });
@@ -589,6 +766,12 @@ route('PUT', '/api/admin/rules', 'admin', async (c) => {
       await run(c.env.DB, "INSERT OR REPLACE INTO diagnostic_rules (id,enabled,params,updated_at) VALUES (?,?,'{}',?)", r.id, c.body.rules[r.id] ? 1 : 0, now());
   }
   await audit(c.env.DB, me(c).id, 'rules.update');
+  return { ok: true };
+});
+route('PUT', '/api/admin/settings', 'admin', async (c) => {
+  if (c.body.referralLimit != null) await run(c.env.DB, "INSERT OR REPLACE INTO settings (key,value) VALUES ('referral_limit',?)", String(int(c.body.referralLimit, 0, 10000)));
+  if (typeof c.body.requireCode === 'boolean') await run(c.env.DB, "INSERT OR REPLACE INTO settings (key,value) VALUES ('require_member_code',?)", c.body.requireCode ? '1' : '0');
+  await audit(c.env.DB, me(c).id, 'settings.update', '', JSON.stringify(c.body));
   return { ok: true };
 });
 route('PUT', '/api/admin/member-code', 'admin', async (c) => {

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CATEGORIES, MODULES, QUIZ, ZONE_LABELS, categoryOf } from '../../shared/catalog';
+import { EVENT_LABELS, OFFER, QUIZ as QUIZ5, priceLabel } from '../../shared/offer';
 import { THRESHOLD_LABELS, diagnose, type MatchInput } from '../../shared/diagnostic';
 import { matchStats } from '../../shared/stats';
 import type { Shot, XgCoefficients, Zone } from '../../shared/types';
@@ -32,7 +33,8 @@ export default function Admin({ go }: { go: (to: string, replace?: boolean) => v
     <div key={tab} className="rise mt-3 space-y-3">
 
       {tab === 'Tableau de bord' && <>
-        <Btn big className="w-full" onClick={async () => { const r = await act(() => api('/api/invitations', { body: { kind: 'coach' } })); if (r) { const url = location.origin + r.path; const s = await share('MANAGy', 'Je vous invite à découvrir MANAGy, l’analyse de match pour les entraîneurs amateurs :', url); setMsg(s === 'shared' ? 'Invitation partagée.' : 'Lien d’invitation' + (s === 'copied' ? ' copié' : '') + ' :\n' + url); } }}>Faire découvrir MANAGy</Btn>
+        <Btn big className="w-full" onClick={async () => { const r = await act(() => api('/api/referrals')); if (r?.path) { const url = location.origin + r.path; const s = await share('MANAGy', 'Je vous invite à découvrir MANAGy, l’analyse de match pour les entraîneurs amateurs :', url); setMsg(s === 'shared' ? 'Invitation partagée.' : 'Votre lien de parrainage' + (s === 'copied' ? ' (copié)' : '') + ' :\n' + url); } }}>Faire découvrir MANAGy</Btn>
+        <Funnel data={data} />
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{[[k.coaches, 'Coachs actifs'], [k.teams, 'Équipes'], [k.matches, 'Matchs analysés'], [k.shots.toLocaleString('fr-FR'), 'Tirs enregistrés'], [pct(k.invitesActivated), 'Invitations activées'], [fr(k.matchesPerTeam), 'Matchs / équipe']]
           .map(([v, l]) => <div key={l} className="rounded-2xl border border-line bg-card p-3 text-center"><div className="display text-3xl text-accent">{v}</div><div className="eyebrow mt-1">{l}</div></div>)}</div>
         <Card><div className="eyebrow mb-1">Fiabilité des observations et synchronisation</div>
@@ -50,11 +52,12 @@ export default function Admin({ go }: { go: (to: string, replace?: boolean) => v
         <Btn className="w-full" onClick={() => setSheet({ newUser: true })}>Créer un compte coach</Btn>
         {data.users.map((u: any) => <Card key={u.id}>
           <div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="truncate font-bold">{u.name}</div><div className="truncate text-sm text-mute">{u.email}</div><div className="text-sm text-mute">{u.teams ?? 'Aucune équipe'}</div></div>
-            <div className="flex shrink-0 flex-col items-end gap-1">{u.role === 'superadmin' && <Chip tone="accent">Admin</Chip>}{u.demo ? <Chip tone="data">Démo</Chip> : null}{u.status === 'suspended' && <Chip tone="warn">Suspendu</Chip>}</div></div>
+            <div className="flex shrink-0 flex-col items-end gap-1">{u.requested && <Chip tone="warn">Demande d’adhésion</Chip>}{u.role === 'superadmin' && <Chip tone="accent">Admin</Chip>}{u.demo ? <Chip tone="data">Démo</Chip> : null}{u.status === 'suspended' && <Chip tone="warn">Suspendu</Chip>}</div></div>
+          {u.role !== 'superadmin' && <p className="mt-1 text-sm" data-testid={'membership-' + u.email}>{membershipLabel(u)}{u.sponsor ? ` · parrainé par ${u.sponsor}` : ''}</p>}
           {u.role !== 'superadmin' && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+            {(u.mtype === 'trial' || (u.mends && u.mends < Date.now())) && <Btn kind={u.requested ? 'primary' : 'ghost'} onClick={() => act(() => api('/api/admin/users/' + u.id, { method: 'PATCH', body: { membership: 'paid' } }), `Adhésion d’un an activée pour ${u.name}.`)}>Activer l’adhésion (1 an)</Btn>}
             <Btn kind="ghost" onClick={() => act(() => api('/api/admin/users/' + u.id, { method: 'PATCH', body: { status: u.status === 'active' ? 'suspended' : 'active' } }))}>{u.status === 'active' ? 'Suspendre' : 'Réactiver'}</Btn>
             <Btn kind="ghost" onClick={async () => { const r = await act(() => api('/api/admin/users/' + u.id, { method: 'PATCH', body: { resetPassword: true } })); if (r?.password) setSheet({ password: r.password, name: u.name }); }}>Nouveau mot de passe</Btn>
-            <label className="flex items-center gap-1.5">Invitations <input className="field w-16 px-2 py-1.5" inputMode="numeric" defaultValue={u.quota} aria-label={`Quota d’invitations de ${u.name}`} onBlur={(e) => Number(e.target.value) !== u.quota && act(() => api('/api/admin/users/' + u.id, { method: 'PATCH', body: { quota: Number(e.target.value) } }))} /></label>
             <button className="text-bad underline" onClick={() => setSheet({ delUser: u })}>Supprimer</button></div>}
         </Card>)}
       </>}
@@ -72,9 +75,10 @@ export default function Admin({ go }: { go: (to: string, replace?: boolean) => v
         </Card>)}
       </>}
 
+      {tab === 'Invitations' && <ReferralSettings data={data} act={act} />}
       {tab === 'Invitations' && <MemberCode state={data.memberCode} act={act} />}
       {tab === 'Invitations' && (data.invitations.length ? data.invitations.map((i: any) => <Card key={i.id}>
-        <div className="flex items-center justify-between gap-2"><div className="min-w-0"><div className="truncate font-semibold">{i.kind === 'coach' ? 'Nouvel entraîneur' : `Co-coach · ${i.team}`}</div>
+        <div className="flex items-center justify-between gap-2"><div className="min-w-0"><div className="truncate font-semibold">{i.kind === 'coach' ? 'Ancienne invitation' : `Co-coach · ${i.team}`}</div>
           <div className="text-sm text-mute">par {i.inviter} · {new Date(i.createdAt).toLocaleDateString('fr-FR')}{i.opened ? ' · ouverte' : ''}</div></div>
           <Chip tone={i.status === 'used' ? 'accent' : i.status === 'pending' ? 'data' : 'mute'}>{{ pending: 'En attente', used: 'Activée', revoked: 'Révoquée', expired: 'Expirée' }[i.status as string]}</Chip></div>
         {i.quiz && <p className="mt-1 text-sm text-mute">{QUIZ.map((q) => i.quiz[q.id]).filter(Boolean).join(' · ')}</p>}
@@ -104,10 +108,33 @@ export default function Admin({ go }: { go: (to: string, replace?: boolean) => v
   </div>;
 }
 
+const membershipLabel = (u: any) => u.mstatus === 'stopped' ? 'A arrêté son expérimentation' : u.mtype === 'trial' ? `Expérimentation : ${u.trial} match(s) sur ${OFFER.trialMatches}`
+  : u.mtype === 'guest' ? 'Co-coach' : u.mends ? `${u.mtype === 'sponsored' ? 'Adhésion offerte (parrainage)' : 'Adhésion annuelle'} ${u.mends < Date.now() ? 'échue le' : 'jusqu’au'} ${new Date(u.mends).toLocaleDateString('fr-FR')}` : 'Adhérent';
+
+/** Pilotage du parcours d'acquisition : comptages anonymes sur 30 jours. La valeur réelle se lit en bas, dans l'usage. */
+function Funnel({ data }: { data: any }) {
+  const n = (name: string, variant?: string) => data.funnel.filter((e: any) => e.name === name && (!variant || e.variant === variant)).reduce((a: number, e: any) => a + e.n, 0);
+  const rows = Object.keys(EVENT_LABELS), top = (qid: string) => data.answers.filter((a: any) => a.detail.startsWith(qid + ':')).map((a: any) => ({ id: a.detail.split(':')[1], n: a.n }));
+  return <Card data-testid="funnel"><div className="eyebrow mb-1">Parcours d’acquisition · 30 jours</div>
+    <div className="flex border-b border-line pb-1 text-xs text-mute"><span className="flex-1">Étape</span><span className="w-16 text-right">Parrainé</span><span className="w-16 text-right">Public</span></div>
+    {rows.map((r) => <div key={r} className="flex border-t border-line py-1.5 text-sm first:border-0"><span className="min-w-0 flex-1 truncate">{EVENT_LABELS[r]}</span>
+      <b className="w-16 text-right">{n(r, 'sponsored') || (['first_match_completed', 'fifth_match_completed', 'sponsorship_renewed', 'invitation_shared'].includes(r) ? n(r) : 0)}</b><b className="w-16 text-right">{['first_match_completed', 'fifth_match_completed', 'sponsorship_renewed', 'invitation_shared'].includes(r) ? '—' : n(r, 'public')}</b></div>)}
+    <details className="mt-2"><summary className="text-sm font-semibold">Réponses au questionnaire</summary>
+      {QUIZ5.map((q) => <div key={q.id} className="mt-2 text-sm"><div className="text-mute">{q.q}</div>{q.a.map((a) => <div key={a.id} className="flex justify-between"><span>{a.label}</span><b>{top(q.id).find((x: any) => x.id === a.id)?.n ?? 0}</b></div>)}</div>)}</details>
+    <p className="mt-2 text-xs text-mute">Aucun identifiant de personne n’est enregistré. L’indicateur qui compte : le passage du premier au cinquième match, puis la confirmation.</p></Card>;
+}
+function ReferralSettings({ data, act }: { data: any; act: (fn: () => Promise<any>, ok?: string) => Promise<any> }) {
+  const [limit, setLimit] = useState(String(data.settings.referralLimit || ''));
+  return <Card><div className="eyebrow mb-1">Règles du parrainage</div>
+    <p className="text-sm text-mute">Tarif grand public : {priceLabel} par an · expérimentation : {OFFER.trialMatches} matchs · adhésion : {OFFER.membershipDays} jours. Ces valeurs se modifient dans le fichier de configuration de l’offre.</p>
+    <label className="mt-3 flex items-center justify-between gap-3"><span>Nombre maximal de filleuls par adhérent <span className="text-mute">(vide : sans limite)</span></span>
+      <input className="field w-20 text-right" inputMode="numeric" value={limit} aria-label="Nombre maximal de filleuls" onChange={(e) => setLimit(e.target.value.replace(/\D/g, ''))} onBlur={() => Number(limit || 0) !== data.settings.referralLimit && act(() => api('/api/admin/settings', { method: 'PUT', body: { referralLimit: Number(limit || 0) } }), 'Limite enregistrée.')} /></label>
+    <div className="border-t border-line"><Toggle on={data.settings.requireCode} label="Exiger le code adhérent à l’inscription parrainée" hint="En plus du lien d’invitation. Désactivé : le lien suffit." onChange={(v) => act(() => api('/api/admin/settings', { method: 'PUT', body: { requireCode: v } }))} /></div></Card>;
+}
 function MemberCode({ state, act }: { state: string; act: (fn: () => Promise<any>, ok?: string) => Promise<any> }) {
   const [code, setCode] = useState('');
   return <Card><div className="eyebrow mb-1">Code adhérent</div>
-    <p className="text-sm text-mute">Exigé à la création de tout nouveau compte par invitation. {state === 'none' ? <b className="text-warn">Aucun code défini : les inscriptions sont fermées.</b> : state === 'admin' ? 'Un code est en vigueur (défini ici).' : 'Un code est en vigueur (défini à la mise en ligne).'} Il n’est jamais affiché.</p>
+    <p className="text-sm text-mute">Utilisé seulement si vous l’exigez ci-dessus pour les inscriptions parrainées. {state === 'none' ? <b className="text-warn">Aucun code défini.</b> : state === 'admin' ? 'Un code est en vigueur (défini ici).' : 'Un code est en vigueur (défini à la mise en ligne).'} Il n’est jamais affiché.</p>
     <form className="mt-2 flex gap-2" onSubmit={async (e) => { e.preventDefault(); await act(() => api('/api/admin/member-code', { method: 'PUT', body: { code } }), 'Code adhérent modifié.'); setCode(''); }}>
       <input className="field flex-1" type="password" autoComplete="off" placeholder="Nouveau code" aria-label="Nouveau code adhérent" value={code} onChange={(e) => setCode(e.target.value)} /><Btn type="submit" disabled={code.replace(/[^0-9a-z]/gi, '').length < 6}>Modifier</Btn></form></Card>;
 }

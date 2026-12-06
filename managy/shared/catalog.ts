@@ -64,6 +64,7 @@ export const OBJECTIVES: { id: string; label: string; metric: string; better: 'u
   { id: 'territory', label: 'Jouer davantage dans le camp adverse', metric: 'territory', better: 'up', unit: '% du temps dans le camp adverse' },
 ];
 
+/** Ancien questionnaire en sept questions (remplacé par celui de shared/offer.ts). Conservé pour relire les anciennes réponses. */
 export const QUIZ: { id: string; q: string; a: string[] }[] = [
   { id: 'level', q: 'Quel niveau entraînez-vous ?', a: ['École de foot', 'Jeunes', 'Seniors'] },
   { id: 'after_loss', q: 'Après une défaite, savez-vous toujours ce qui doit être travaillé ?', a: ['Toujours', 'Souvent', 'Pas vraiment'] },

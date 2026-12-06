@@ -21,14 +21,15 @@ export function Login({ onDone, go }: { onDone: () => void; go: Go }) {
   const [email, setEmail] = useState(''), [password, setPassword] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   useEffect(() => { api('/api/setup/status').then((r) => { if (!r.installed) go('/installer', true); }).catch(() => {}); }, []); // eslint-disable-line
   return <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-5 py-8">
-    <div className="display text-4xl text-accent">MANAGy</div><p className="mt-1 text-mute">Observez. Comprenez. Progressez.</p>
+    <div className="display text-5xl text-accent">MANAGy.</div><p className="mt-1 text-mute">Observez. Comprenez. Progressez.</p>
     <form className="mt-8 space-y-3" onSubmit={async (e) => { e.preventDefault(); setBusy(true); setError(''); try { await api('/api/login', { body: { email, password } }); onDone(); } catch (x: any) { setError(x.message); } setBusy(false); }}>
       <label className="block"><span className="eyebrow">Adresse e-mail</span><input className="field mt-1" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
       <label className="block"><span className="eyebrow">Mot de passe</span><input className="field mt-1" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
       {error && <ErrorBox>{error}</ErrorBox>}
       <Btn type="submit" big className="w-full" disabled={busy}>Se connecter</Btn>
     </form>
-    <p className="mt-8 text-center text-sm text-mute">MANAGy est accessible uniquement sur invitation.<br />Vous avez reçu un lien ? Ouvrez-le pour activer votre accès.</p>
+    <p className="mt-8 text-center text-sm text-mute">Vous avez reçu une invitation ? Ouvrez son lien pour activer votre accès.</p>
+    <Btn kind="ghost" className="mt-3 w-full" onClick={() => go('/decouvrir')}>Découvrir MANAGy</Btn>
   </main>;
 }
 
@@ -47,10 +48,10 @@ export default function CoachApp({ path, go }: { path: string; go: Go }) {
   else if (seg[0] === 'seances') page = <Trainings team={team} go={go} />;
   else if (seg[0] === 'analyse') page = <Suspense fallback={<Spinner />}><Analysis team={team} go={go} /></Suspense>;
   else if (seg[0] === 'reglages') page = <Settings session={s} team={team} go={go} reload={reload} pick={pick} />;
-  else page = <Home team={team} go={go} />;
+  else page = <Home team={team} go={go} access={s.access} reload={reload} />;
   return <div className="mx-auto min-h-dvh max-w-lg pb-24">
     <header className="safe-t flex items-center gap-3 px-4 pb-1">
-      <div className="min-w-0 flex-1"><div className="display text-sm text-accent">MANAGy</div>
+      <div className="min-w-0 flex-1"><div className="display text-lg text-accent">MANAGy.</div>
         <div className="truncate text-xl font-extrabold leading-tight">{team.name}</div><div className="truncate text-sm text-mute">{team.categoryLabel} · Saison {team.season}{team.is_demo ? ' · Démonstration' : ''}</div></div>
       <button onClick={() => go('/reglages')} aria-label="Réglages et équipes" className="h-11 w-11 shrink-0 rounded-full border border-line font-bold">{s.user.name.slice(0, 1).toUpperCase()}</button>
     </header>

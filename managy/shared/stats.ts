@@ -12,8 +12,10 @@ export interface SideStats {
   byOrigin: Partial<Record<Origin | 'none', Bucket>>; byPeriod: Bucket[];
 }
 export interface TerritoryStats { own: number; opp: number; pause: number; pctOpp: number | null }
+/** Points attendus : issue probable de la rencontre d'après les occasions relevées (chaque tir est un tirage indépendant). */
+export interface XpStats { us: number; them: number; win: number; draw: number; loss: number }
 export interface MatchStats {
-  us: SideStats; them: SideStats;
+  us: SideStats; them: SideStats; xp: XpStats | null;
   xgDiff: number; finishing: number; defense: number;
   territory: TerritoryStats; shotsTotal: number; result: 'W' | 'D' | 'L';
   shootout: { us: number; them: number } | null;
@@ -72,13 +74,34 @@ export function territoryStats(territory: TerritoryEvt[], clock: ClockEvt[]): Te
   return t;
 }
 
+/** Loi du nombre de buts d'une équipe : chaque tir marque avec sa probabilité estimée (xG). */
+function goalsLaw(xgs: number[]): number[] {
+  let law = [1];
+  for (const p of xgs) {
+    const next = new Array(law.length + 1).fill(0);
+    law.forEach((v, k) => { next[k] += v * (1 - p); next[k + 1] += v * p; });
+    law = next;
+  }
+  return law;
+}
+/** Points attendus (Expected Points). `null` sans aucun tir situé : rien à estimer. */
+export function expectedPoints(shots: Shot[]): XpStats | null {
+  const of = (t: Side) => shots.filter((s) => s.team === t && !s.shootout && s.xg != null).map((s) => s.xg as number);
+  const a = of('us'), b = of('them');
+  if (!a.length && !b.length) return null;
+  const la = goalsLaw(a), lb = goalsLaw(b);
+  let win = 0, draw = 0, loss = 0;
+  la.forEach((pa, i) => lb.forEach((pb, j) => { const p = pa * pb; if (i > j) win += p; else if (i < j) loss += p; else draw += p; }));
+  return { us: round(3 * win + draw), them: round(3 * loss + draw), win: round(win), draw: round(draw), loss: round(loss) };
+}
+
 export function matchStats(ev: MatchEvents, periods = 2): MatchStats {
   const og = (team: Side) => ev.ownGoals.filter((g) => g.team === team).length;
   const us = side(ev.shots, 'us', og('us'), periods);
   const them = side(ev.shots, 'them', og('them'), periods);
   const so = ev.shots.filter((s) => s.shootout);
   return {
-    us, them,
+    us, them, xp: expectedPoints(ev.shots),
     xgDiff: round(us.xg - them.xg),
     finishing: round(us.shotGoals - us.xg),
     defense: round(them.xg - them.shotGoals),

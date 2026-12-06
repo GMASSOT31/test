@@ -55,38 +55,68 @@ try {
   ok((await anon.request.post(BASE + '/api/login', { headers: { 'content-type': 'text/plain' }, data: '{}' })).status() === 415, 'écriture non JSON refusée');
   ok((await anon.request.post(BASE + '/api/login', { headers: { 'content-type': 'application/json', origin: 'https://ailleurs.example' }, data: '{}' })).status() === 403, 'autre origine refusée');
 
-  // ---------- 2. Cooptation : quiz, landing, activation ----------
-  section('Cooptation : quiz, présentation, activation');
-  const inv = await call(admin, 'POST', '/api/invitations', { kind: 'coach' });
-  ok(inv.status === 200 && inv.body.path.startsWith('/i/'), 'invitation créée');
+  // ---------- 2. Parrainage : lien personnel, 5 questions, présentation, inscription ----------
+  section('Parcours parrainé : questionnaire, présentation, activation');
+  const refs = (await call(admin, 'GET', '/api/referrals')).body;
+  ok(/^\/invitation\/[a-f0-9]{40}$/.test(refs.path), 'lien personnel de parrainage');
   const coach = await browser.newContext(phone), cp = await coach.newPage();
-  await cp.goto(inv.body.path); await cp.getByText('Question 1 sur 7').waitFor();
-  for (const a of ['Jeunes', 'Souvent', 'Oui', 'Ressenti', 'Difficilement', 'Oui', 'Probablement']) await cp.getByRole('button', { name: a, exact: true }).click();
-  await cp.getByText('C’est précisément pour cela que MANAGy a été créé.').waitFor();
-  ok(await cp.getByText('Vous avez déjà vécu ce match dominé').isVisible(), 'transition personnalisée selon les réponses');
-  await cp.getByRole('button', { name: 'Découvrir MANAGy' }).click();
-  await cp.getByRole('heading', { name: 'Le score ne raconte pas toujours le match.' }).waitFor();
-  await cp.screenshot({ path: join(shots, 'landing.png') });
-  ok(/998 €/.test(await cp.getByTestId('price').innerText()) && /non-adhérents/i.test(await cp.getByTestId('price').innerText()), 'tarif non-adhérent affiché sur la landing page');
-  await cp.getByRole('button', { name: 'Activer mon invitation' }).scrollIntoViewIfNeeded(); await cp.getByRole('button', { name: 'Activer mon invitation' }).click();
-  await cp.getByLabel('Votre prénom et nom').fill('Coach Un'); await cp.getByLabel('Adresse e-mail').fill('coach1@test.fr'); await cp.getByLabel(/Mot de passe/).fill(PW);
-  await cp.getByLabel('Nom de votre équipe').fill('ASPTT U14');
-  const actPath = inv.body.path.replace('/i/', '/api/invite/') + '/activate', acc = { name: 'X', email: 'x@test.fr', password: PW, teamName: 'X' };
-  ok((await call(anon, 'POST', actPath, acc)).status === 403 && (await call(anon, 'POST', actPath, { ...acc, memberCode: '0600000000' })).status === 403, 'inscription refusée sans code adhérent ou avec un code faux');
-  await cp.getByLabel('Code adhérent').fill('0000000000'); await cp.getByRole('button', { name: 'Créer mon compte' }).click();
-  await cp.getByText('Code adhérent incorrect.').waitFor(); ok(true, 'code adhérent faux : message clair');
-  await cp.getByLabel('Code adhérent').fill(CODE.replace(/(..)/g, '$1 ').trim()); // saisi avec des espaces, comme un numéro
-  await cp.getByRole('button', { name: 'Créer mon compte' }).click();
-  await cp.getByText('Prochaine rencontre').waitFor();
-  ok(await cp.getByText('ASPTT U14').first().isVisible(), 'équipe créée et accueil affiché');
-  ok((await call(anon, 'GET', inv.body.path.replace('/i/', '/api/invite/'))).status === 410, 'invitation déjà utilisée refusée');
+  await cp.goto(refs.path);
+  eq(await cp.getByTestId('intro-sponsor').innerText(), 'ADMIN VOUS INVITE À REJOINDRE MANAGY.', 'prénom du parrain affiché dès l’introduction');
+  ok(!(await cp.getByLabel('Adresse e-mail').count()), 'aucun compte demandé avant la proposition de valeur');
+  await cp.getByRole('button', { name: 'C’est parti' }).click();
+  await cp.getByRole('progressbar', { name: 'Question 1 sur 5' }).waitFor();
+  await cp.getByRole('button', { name: 'Voir mes joueurs progresser.' }).click();           // une réponse = question suivante, sans bouton « suivant »
+  await cp.getByRole('button', { name: 'Avoir dominé sans réussir à gagner.' }).click();
+  await cp.getByRole('button', { name: 'Question précédente' }).click();                    // retour possible
+  ok(await cp.getByRole('button', { name: 'Avoir dominé sans réussir à gagner.', pressed: true }).isVisible(), 'retour en arrière : la réponse est conservée');
+  await cp.getByRole('button', { name: 'Ne pas comprendre ce qui a fait la différence.' }).click();
+  await cp.getByRole('button', { name: 'Mon expérience et mon ressenti.' }).click();
+  await cp.getByRole('button', { name: 'Ma solidité défensive.' }).click();
+  await cp.getByRole('button', { name: 'Oui, si l’outil est vraiment simple.' }).click();
+  await cp.getByRole('heading', { name: /Votre club est amateur/ }).waitFor();              // la présentation suit directement la 5e réponse
+  eq(await cp.locator('main').getAttribute('data-variant'), 'sponsored', 'présentation en version parrainée');
+  ok(/parrainé par Admin/.test(await cp.getByTestId('sponsor-badge').innerText()), 'invitation reconnue, parrain nommé');
+  ok(/solidité défensive/.test(await cp.getByTestId('perso').innerText()), 'phrases adaptées aux réponses');
+  ok(await cp.getByRole('button', { name: 'Activer mon invitation privée' }).first().isVisible() && await cp.getByText('998 € offerts cette année grâce à votre parrainage.').first().isVisible(), 'appel à l’action et avantage du filleul dès le premier écran');
+  await cp.screenshot({ path: join(shots, 'landing-hero.png') });
+  ok(await cp.getByRole('button', { name: 'Activer mon invitation privée' }).first().evaluate((b) => b.getBoundingClientRect().bottom <= innerHeight), 'bouton principal visible sans défiler');
+  eq(await cp.getByTestId('sticky').getAttribute('aria-hidden'), 'true', 'bandeau fixe absent sur le premier écran');
+  await cp.getByText('Le coup de sifflet final.', { exact: true }).scrollIntoViewIfNeeded(); await cp.mouse.wheel(0, 500); await cp.waitForTimeout(500);
+  eq(await cp.getByTestId('sticky').getAttribute('aria-hidden'), 'false', 'bandeau fixe présent pendant la lecture');
+  ok(/0 € cette année/.test(await cp.getByTestId('sticky').innerText()), 'bandeau : 998 € barrés, 0 € cette année');
+  await cp.getByTestId('offer').scrollIntoViewIfNeeded(); await cp.getByRole('button', { name: 'Activer mon année offerte' }).scrollIntoViewIfNeeded(); await cp.waitForTimeout(500);
+  eq(await cp.getByTestId('sticky').getAttribute('aria-hidden'), 'true', 'bandeau masqué quand un bouton principal est visible');
+  ok(/998 €/.test(await cp.getByTestId('price').innerText()) && /0 €/.test(await cp.getByTestId('offer').innerText()), 'offre filleul : 998 € barrés, 0 €');
+  eq((await cp.getByTestId('xp-report').innerText()).includes('2,43'), true, 'démonstration calculée par le vrai moteur (2,43 points attendus pour une défaite 0-1)');
+  ok(await cp.getByText('Exemple de démonstration').isVisible(), 'données fictives signalées');
+  ok(!(await cp.getByTestId('podcast').count()), 'lecteur de podcast invisible tant qu’aucun podcast n’est fourni');
+  eq(await cp.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'aucun défilement horizontal');
+  await cp.getByRole('button', { name: 'Est-ce vraiment gratuit si j’ai été parrainé ?' }).click();
+  ok(await cp.getByText('Aucune carte bancaire ne vous est demandée pour commencer.').isVisible(), 'FAQ : accordéon ouvert au toucher');
+  eq(await cp.locator('#faq button[aria-controls]').count(), 8, 'FAQ : huit objections principales d’abord');
+  await cp.getByRole('button', { name: /Voir toutes les questions/ }).click();
+  eq(await cp.locator('#faq button[aria-controls]').count(), 22, 'FAQ : vingt-deux questions, par catégories');
+  const img = await cp.evaluate(async () => Promise.all([...document.querySelectorAll('img[src^="/captures/"]')].map(async (i) => { const r = await fetch(i.src); return [r.status, (await r.blob()).size, i.getAttribute('width'), i.alt.length > 10]; })));
+  ok(img.length === 7 && img.every(([st, size, w, alt]) => st === 200 && size > 5000 && size < 250000 && w && alt), 'captures réelles : présentes, légères, dimensionnées, décrites');
+  for (let y = 0; y < await cp.evaluate(() => document.body.scrollHeight); y += 600) { await cp.evaluate((v) => scrollTo(0, v), y); await cp.waitForTimeout(60); }
+  await cp.waitForTimeout(900); await cp.screenshot({ path: join(shots, 'landing-full.png'), fullPage: true });
+  await cp.getByRole('button', { name: 'Activer mon invitation MANAGy' }).click();
+  ok(/Parrainé par Admin/.test(await cp.getByTestId('conditions').innerText()) && /première année offerte/.test(await cp.getByTestId('conditions').innerText()) && /Aucune carte bancaire/.test(await cp.getByTestId('conditions').innerText()), 'conditions affichées avant l’activation');
+  ok(!(await cp.locator('input[autocomplete^="cc-"], input[name*=card i]').count()) && !(await cp.getByLabel('Code adhérent').count()), 'ni carte bancaire ni code demandé');
+  ok((await call(anon, 'POST', '/api/signup', { ref: 'f'.repeat(40), name: 'X', email: 'x@test.fr', password: PW, teamName: 'X' })).status === 400, 'invitation inventée : inscription parrainée refusée');
+  await cp.getByLabel('Votre prénom').fill('Coach Un'); await cp.getByLabel('Adresse e-mail').fill('coach1@test.fr'); await cp.getByLabel(/mot de passe/).fill(PW);
+  await cp.getByLabel('Nom de votre équipe').fill('ASPTT U14'); await cp.getByRole('button', { name: 'Activer mon accès' }).click();
+  await cp.getByTestId('welcome').waitFor();
+  ok(await cp.getByText('Votre premier match est prêt à être analysé.').isVisible(), 'accueil : bienvenue, premier match prêt');
   const me1 = (await call(coach, 'GET', '/api/me')).body, team1 = me1.teams[0].id;
-  ok(me1.user.founder === true, 'statut membre fondateur');
+  eq([me1.access.state, me1.access.trialCount, me1.access.sponsored, me1.access.sponsor, me1.access.canSponsor], ['trial', 0, true, 'Admin', false], 'expérimentation ouverte, parrainage attribué par le serveur');
   eq(me1.teams[0].modules.territory, false, 'module territoire désactivé par défaut');
+  const ex = (await call(coach, 'GET', `/api/teams/${team1}/matches`)).body.matches;
+  ok(ex.length === 1 && ex[0].demo === true && ex[0].score.join('-') === '0-1', 'match d’exemple offert, marqué comme tel');
 
   // ---------- 3. Créer un match et inviter un observateur en quelques gestes ----------
   section('Création d’un match et lien d’observation');
-  await cp.getByRole('button', { name: 'Enregistrer un match' }).click();            // geste 1
+  await cp.getByRole('button', { name: 'Créer mon premier match' }).click();         // geste 1
   await cp.getByLabel('Adversaire').fill('Balma');                                   // saisie
   await cp.getByRole('button', { name: 'Créer le match' }).click();                  // geste 2
   await cp.getByRole('button', { name: 'Inviter un observateur' }).click();          // geste 3
@@ -210,13 +240,12 @@ try {
   const inv3 = await call(coach, 'POST', '/api/invitations', { kind: 'cocoach', teamId: team1 });
   const co = await browser.newContext(phone), cop = await co.newPage();
   await cop.goto(inv3.body.path); await cop.getByRole('heading', { name: 'Rejoindre ASPTT U14' }).waitFor();
-  await cop.getByLabel('Code adhérent').fill(CODE); await cop.getByLabel('Votre prénom et nom').fill('Coach Deux'); await cop.getByLabel('Adresse e-mail').fill('coach2@test.fr'); await cop.getByLabel(/Mot de passe/).fill(PW);
+  await cop.getByLabel('Votre prénom et nom').fill('Coach Deux'); await cop.getByLabel('Adresse e-mail').fill('coach2@test.fr'); await cop.getByLabel(/Mot de passe/).fill(PW);
   await cop.getByRole('button', { name: 'Rejoindre l’équipe' }).click(); await cop.getByText('Dernière rencontre').waitFor();
   eq((await call(co, 'GET', '/api/matches/' + matchId)).body.stats, (await call(coach, 'GET', '/api/matches/' + matchId)).body.stats, 'les deux coachs retrouvent les mêmes données');
   ok((await call(co, 'POST', '/api/invitations', { kind: 'cocoach', teamId: team1 })).status === 403, 'un co-coach ne peut pas inviter dans l’équipe');
-  const inv4 = await call(coach, 'POST', '/api/invitations', { kind: 'coach' });
   const other = await browser.newContext(phone);
-  eq((await call(other, 'POST', inv4.body.path.replace('/i/', '/api/invite/') + '/activate', { memberCode: CODE, name: 'Coach Trois', email: 'coach3@test.fr', password: PW, teamName: 'Autre club U13', category: 'U13' })).status, 200, 'second entraîneur activé');
+  eq((await call(other, 'POST', '/api/signup', { name: 'Coach Trois', email: 'coach3@test.fr', password: PW, teamName: 'Autre club U13', category: 'U13' })).status, 200, 'entraîneur non parrainé inscrit');
   const team3 = (await call(other, 'GET', '/api/me')).body.teams[0].id;
   for (const [m, p] of [['GET', `/api/teams/${team1}/home`], ['GET', `/api/teams/${team1}/matches`], ['GET', `/api/teams/${team1}/analysis`], ['GET', '/api/matches/' + matchId], ['GET', `/api/teams/${team1}/export`],
     ['POST', `/api/teams/${team1}/matches`], ['DELETE', '/api/matches/' + matchId], ['POST', `/api/matches/${matchId}/observers`], ['PATCH', '/api/teams/' + team1], ['GET', `/api/teams/${team1}/trainings`]])
@@ -287,6 +316,104 @@ try {
   eq((await call(co, 'GET', `/api/teams/${team1}/notes`)).body.notes.length, 1, 'note visible par le co-coach');
   ok((await call(other, 'GET', `/api/teams/${team1}/notes`)).status === 403, 'note invisible hors de l’équipe');
 
+  // ---------- 14 bis. Expérimentation de 5 matchs, adhésion, parrainage ----------
+  section('Expérimentation, adhésion et parrainage');
+  const sql = (q) => sh(`npx wrangler d1 execute managy --local --persist-to ${state} --command "${q}"`);
+  const access = async (ctx) => (await call(ctx, 'GET', '/api/me')).body.access;
+  const play = async (ctx, team, n) => { for (let i = 0; i < n; i++) {
+    const id = (await call(ctx, 'POST', `/api/teams/${team}/matches`, { opponent: 'Essai ' + i })).body.id, t = Date.now();
+    await call(ctx, 'POST', `/api/matches/${id}/events`, { events: [0, 1, 2, 3].map((k) => ({ id: `essai-${id.slice(0, 8)}-${k}`, type: 'shot', updatedAt: t, data: { team: k % 2 ? 'them' : 'us', x: 0.5, y: 0.1, outcome: 'saved', period: 1, clientTs: t + k } })) });
+    await call(ctx, 'PATCH', '/api/matches/' + id, { status: 'finished' });
+  } };
+  let a1 = await access(coach);
+  eq([a1.state, a1.trialCount], ['trial', 1], 'un seul match compté : ni l’exemple, ni le match sans tir, ni le match non terminé, ni les corrections');
+  await cp.goto('/'); eq(await cp.getByTestId('trial-counter').innerText().then((t) => /1 match sur 5/.test(t)), true, 'compteur discret : 1 match sur 5');
+  await play(coach, team1, 3); a1 = await access(coach);
+  eq([a1.state, a1.trialCount, a1.canCreate], ['trial', 4, true], 'quatre matchs : l’expérimentation continue');
+  await play(coach, team1, 1); a1 = await access(coach);
+  eq([a1.state, a1.trialCount, a1.canCreate], ['trial_done', 5, false], 'le cinquième match clôt l’expérimentation');
+  ok((await call(coach, 'POST', `/api/teams/${team1}/matches`, { opponent: 'Sixième' })).status === 402, 'sixième match refusé avant confirmation');
+  ok((await call(coach, 'GET', `/api/teams/${team1}/matches`)).status === 200 && (await call(coach, 'GET', `/api/teams/${team1}/export`)).status === 200, 'les données restent consultables et exportables');
+  await cp.goto('/'); await cp.getByTestId('review').waitFor();
+  ok(/5/.test(await cp.getByTestId('review').innerText()) && await cp.getByText('Vous avez expérimenté la boucle XP.', { exact: false }).isVisible(), 'bilan fondé sur les données réelles');
+  await cp.screenshot({ path: join(shots, 'coach-bilan.png'), fullPage: true });
+  await cp.getByRole('button', { name: 'Confirmer mon adhésion gratuite' }).click(); await cp.getByText('Prochaine rencontre').waitFor();
+  a1 = await access(coach);
+  ok(a1.state === 'active' && a1.type === 'sponsored' && a1.canCreate && a1.canSponsor && Math.abs(a1.endsAt - Date.now() - 365 * 86400e3) < 60e3, 'adhésion confirmée gratuitement : un an, sans paiement');
+  ok((await call(coach, 'POST', `/api/teams/${team1}/matches`, { opponent: 'Sixième' })).status === 200, 'enregistrement de matchs rétabli');
+  const tok1 = (await call(coach, 'GET', '/api/referrals')).body.path.split('/').pop();
+  ok((await call(anon, 'GET', '/api/ref/' + tok1)).status === 200, 'adhérent confirmé : il peut parrainer à son tour');
+  // Parrain : suivi de ses filleuls, sans aucune donnée sportive
+  let fl = (await call(admin, 'GET', '/api/referrals')).body.filleuls;
+  eq([fl.length, Object.keys(fl[0]).sort(), fl[0].firstName, fl[0].status, fl[0].renewable], [1, ['endsAt', 'firstName', 'id', 'joinedAt', 'renewable', 'status'], 'Coach', 'active', false], 'le parrain ne voit que prénom, dates et statut');
+  ok((await call(admin, 'POST', `/api/sponsorships/${fl[0].id}/renew`)).status === 400, 'reconduction impossible plus de 30 jours avant l’échéance');
+  ok((await call(coach, 'POST', `/api/sponsorships/${fl[0].id}/renew`)).status === 404, 'un filleul ne peut pas reconduire son propre parrainage');
+  const soon = Date.now() + 10 * 86400e3;
+  sql(`UPDATE sponsorships SET ends_at=${soon} WHERE id='${fl[0].id}'; UPDATE memberships SET ends_at=${soon} WHERE type='sponsored'`);
+  ok((await access(coach)).expiresSoon === true, 'filleul informé que son accès arrive à échéance');
+  await cp.goto('/'); await cp.getByText('Votre accès arrive à échéance', { exact: false }).waitFor();
+  await ap.goto('/reglages'); await ap.getByTestId('filleuls').waitFor(); await ap.screenshot({ path: join(shots, 'coach-filleuls.png'), fullPage: true });
+  await ap.getByRole('button', { name: 'Reconduire son parrainage' }).click(); await ap.getByText('reconduit pour un an').waitFor();
+  a1 = await access(coach);
+  ok(a1.renewed === true && Math.abs(a1.endsAt - soon - 365 * 86400e3) < 60e3, 'reconduction gratuite enregistrée : une année de plus');
+  await cp.goto('/'); await cp.getByText('Bonne nouvelle !').waitFor(); await cp.getByRole('button', { name: 'Merci' }).click();
+  await cp.getByText('Bonne nouvelle !').waitFor({ state: 'detached' }); ok(true, 'le filleul est informé de la reconduction');
+  sql(`UPDATE sponsorships SET ends_at=5 WHERE id='${fl[0].id}'; UPDATE memberships SET ends_at=5 WHERE type='sponsored'`);
+  a1 = await access(coach);
+  eq([a1.state, a1.canCreate, a1.canSponsor], ['expired', false, false], 'parrainage échu : accès suspendu, aucun paiement déclenché');
+  ok((await call(coach, 'POST', `/api/teams/${team1}/matches`, { opponent: 'Après' })).status === 402 && (await call(coach, 'GET', '/api/matches/' + matchId)).status === 200, 'après l’échéance : plus de nouveaux matchs, données toujours lisibles');
+  ok((await call(anon, 'GET', '/api/ref/' + tok1)).status === 404 && (await call(coach, 'GET', '/api/referrals')).body.path === null, 'un adhérent échu ne parraine plus');
+  await call(admin, 'POST', `/api/sponsorships/${fl[0].id}/renew`);
+  eq((await access(coach)).state, 'active', 'la reconduction par le parrain rétablit l’accès');
+  // Visiteur grand public
+  const pub = await browser.newContext({ ...phone, viewport: { width: 360, height: 740 } }), pg = await pub.newPage();
+  await pg.goto('/decouvrir'); await pg.getByRole('button', { name: 'Voir directement la présentation' }).click();
+  await pg.getByRole('heading', { name: /Votre club est amateur/ }).waitFor();
+  eq([await pg.locator('main').getAttribute('data-variant'), await pg.getByTestId('sponsor-badge').count()], ['public', 0], 'sans invitation : offre grand public, aucun faux parrainage');
+  ok(await pg.getByRole('button', { name: 'Tester mes 5 premiers matchs' }).first().isVisible() && /998 €/.test(await pg.getByTestId('price').innerText()), 'grand public : essai de 5 matchs et tarif de 998 € affichés');
+  eq(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'écran étroit (360 px) : aucun défilement horizontal');
+  await pg.goto('/invitation/' + 'e'.repeat(40)); await pg.getByText('Cette invitation n’est pas reconnue.', { exact: false }).waitFor();
+  await pg.getByRole('button', { name: 'Voir directement la présentation' }).click(); await pg.getByRole('heading', { name: /Votre club est amateur/ }).waitFor();
+  eq(await pg.locator('main').getAttribute('data-variant'), 'public', 'invitation invalide : aucune gratuité');
+  await pg.getByRole('button', { name: 'Tester mes 5 premiers matchs' }).first().click();
+  ok(/998 € par an/.test(await pg.getByTestId('conditions').innerText()), 'tarif de 998 € affiché avant toute inscription');
+  const a3 = await access(other);
+  eq([a3.state, a3.sponsored, a3.canSponsor], ['trial', false, false], 'non parrainé : expérimentation, sans année offerte');
+  await play(other, team3, 5);
+  eq((await access(other)).state, 'trial_done', 'grand public : cinq matchs puis bilan');
+  ok((await call(other, 'POST', '/api/membership/confirm')).status === 402, 'pas d’adhésion gratuite sans parrainage');
+  const op = await other.newPage(); await op.goto('/'); await op.getByTestId('gate').waitFor();
+  ok(await op.getByText('Souhaitez-vous poursuivre votre progression avec MANAGy ?').isVisible() && /998 €/.test(await op.locator('main').innerText()), 'fin d’essai grand public : 998 € affichés, choix explicites');
+  await op.screenshot({ path: join(shots, 'coach-fin-essai-public.png'), fullPage: true });
+  const link1 = BASE + '/invitation/' + tok1;
+  ok((await call(coach, 'POST', '/api/membership/referral', { link: link1 })).status === 400 && (await call(other, 'POST', '/api/membership/referral', { link: 'https://x/invitation/' + 'a'.repeat(40) })).status === 404, 'ni auto-parrainage ni invitation inventée');
+  await op.getByRole('button', { name: 'J’ai une invitation d’un adhérent' }).click(); await op.getByLabel('Lien d’invitation').fill(link1); await op.getByRole('button', { name: 'Valider mon parrainage' }).click();
+  await op.getByRole('button', { name: 'Confirmer mon adhésion gratuite' }).click(); await op.getByText('Prochaine rencontre').waitFor();
+  eq([(await access(other)).state, (await access(other)).type], ['active', 'sponsored'], 'parrainage valide renseigné après coup : année offerte');
+  ok((await call(coach, 'POST', '/api/membership/referral', { link: BASE + (await call(other, 'GET', '/api/referrals')).body.path })).status === 400, 'pas de boucle de parrainage');
+  const four = await browser.newContext(phone);
+  await call(four, 'POST', '/api/signup', { name: 'Coach Quatre', email: 'coach4@test.fr', password: PW, teamName: 'Quatre' });
+  await call(four, 'POST', '/api/membership/stop');
+  eq([(await access(four)).state, (await access(four)).canCreate], ['stopped', false], 'arrêt de l’expérimentation en un geste');
+  await call(four, 'POST', '/api/membership/request');
+  let ov2 = (await call(admin, 'GET', '/api/admin/overview')).body, u4 = ov2.users.find((u) => u.email === 'coach4@test.fr');
+  ok(!!u4.requested, 'demande d’adhésion transmise à l’administrateur, sans paiement');
+  await call(admin, 'PATCH', '/api/admin/users/' + u4.id, { membership: 'paid' });
+  eq([(await access(four)).state, (await access(four)).type], ['active', 'paid'], 'adhésion annuelle activée par l’administrateur');
+  // Réglages du parrainage et mesure du parcours
+  await call(admin, 'PUT', '/api/admin/settings', { referralLimit: 1 });
+  ok((await call(anon, 'GET', '/api/ref/' + refs.path.split('/').pop())).status === 404, 'limite de filleuls configurable');
+  await call(admin, 'PUT', '/api/admin/settings', { referralLimit: 0, requireCode: true });
+  const withCode = { ref: refs.path.split('/').pop(), name: 'Q', email: 'q@test.fr', password: PW, teamName: 'Q' };
+  eq([(await call(anon, 'GET', '/api/ref/' + withCode.ref)).body.needCode, (await call(anon, 'POST', '/api/signup', withCode)).status], [true, 403], 'code adhérent exigible en option par l’administrateur');
+  await call(admin, 'PUT', '/api/admin/settings', { requireCode: false });
+  ov2 = (await call(admin, 'GET', '/api/admin/overview')).body;
+  const cnt = (n, v) => ov2.funnel.filter((e) => e.name === n && (!v || e.variant === v)).reduce((x, e) => x + e.n, 0);
+  ok(cnt('invitation_opened') >= 1 && cnt('funnel_started', 'sponsored') === 1 && cnt('funnel_completed', 'sponsored') === 1 && cnt('landing_viewed', 'public') >= 1 && cnt('cta_clicked') >= 2 && cnt('faq_opened') >= 1
+    && cnt('signup_completed') === 3 && cnt('fifth_match_completed') === 2 && cnt('membership_confirmed') === 2 && cnt('sponsorship_renewed') === 2, 'parcours mesuré de bout en bout');
+  ok(!JSON.stringify(ov2.funnel).includes('@') && ov2.answers.some((x) => x.detail === 'priority:defense'), 'mesure anonyme : réponses agrégées, aucun identifiant');
+  ok((await call(anon, 'POST', '/api/track', { name: 'evenement_invente' })).status === 400, 'événement inconnu refusé');
+
   // ---------- 15. Démonstration, analyse, administration ----------
   section('Environnement de démonstration et administration');
   eq([demo.status, demo.body.accounts.length], [200, 2], 'équipe de démonstration avec deux coachs');
@@ -307,7 +434,7 @@ try {
   await dp.screenshot({ path: join(shots, 'coach-analyse.png'), fullPage: true });
   await dp.goto('/seances'); await dp.getByText('Boucle de progression').waitFor(); await dp.screenshot({ path: join(shots, 'coach-seances.png'), fullPage: true });
   const ov = (await call(admin, 'GET', '/api/admin/overview')).body;
-  ok(ov.kpis.teams === 2 && ov.aggregates.every((a) => a.category !== undefined) && ov.kpis.shots < 20, 'la démonstration n’entre pas dans les indicateurs réels');
+  ok(ov.kpis.teams >= 2 && ov.aggregates.every((a) => a.category !== undefined) && ov.kpis.shots < 100, 'la démonstration n’entre pas dans les indicateurs réels');
   await ap.goto('/admin'); await ap.getByText('Coachs actifs').waitFor(); await ap.screenshot({ path: join(shots, 'admin.png'), fullPage: true });
   await ap.getByRole('tab', { name: 'Diagnostic' }).click(); await ap.getByTestId('simulation').waitFor();
   ok(/Beaucoup de tirs/.test(await ap.getByTestId('simulation').innerText()), 'simulation des règles de diagnostic');
@@ -316,10 +443,6 @@ try {
   ok((await call(other, 'GET', `/api/teams/${team3}/home`)).status === 401, 'compte suspendu : session fermée');
   ok((await call(other, 'POST', '/api/login', { email: 'coach3@test.fr', password: PW })).status === 403, 'compte suspendu : connexion refusée');
   ok((await call(coach, 'GET', `/api/teams/${team1}/export`)).body.shots.length >= 4, 'export des données de l’équipe');
-  const inv5 = (await call(admin, 'POST', '/api/invitations', { kind: 'coach' })).body.path.replace('/i/', '/api/invite/') + '/activate', acc5 = { name: 'Q', email: 'q@test.fr', password: PW, teamName: 'Q' };
-  eq((await call(admin, 'PUT', '/api/admin/member-code', { code: '99 88 77 66 55' })).status, 200, 'code adhérent modifié par l’administrateur');
-  eq([(await call(anon, 'POST', inv5, { ...acc5, memberCode: CODE })).status, (await call(anon, 'POST', inv5, { ...acc5, memberCode: '9988776655' })).status], [403, 200], 'l’ancien code ne vaut plus, le nouveau ouvre l’inscription');
-  ok(!JSON.stringify((await call(admin, 'GET', '/api/admin/overview')).body).includes('9988776655'), 'le code adhérent n’est jamais renvoyé');
   for (let i = 0; i < 8; i++) await call(anon, 'POST', '/api/login', { email: 'coach1@test.fr', password: 'faux-' + i });
   ok((await call(anon, 'POST', '/api/login', { email: 'coach1@test.fr', password: PW })).status === 429, 'limitation des tentatives de connexion');
 } catch (err) {

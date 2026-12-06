@@ -10,8 +10,7 @@ Chaque choix ci-dessous est le plus simple et le plus réversible compatible ave
 ## Comptes et sécurité
 - Connexion par e-mail et mot de passe (PBKDF2-SHA-256, 100 000 itérations, sel par compte) ; session par cookie `HttpOnly`, `SameSite=Lax`, jeton haché en base.
 - Aucune inscription publique : un compte naît d'une invitation (ou de l'administrateur). Le premier compte (super-administrateur) se crée sur `/installer` avec le secret `SETUP_CODE` du Worker.
-- **Code adhérent** : exigé à la création de tout nouveau compte par invitation (entraîneur comme co-coach). Il vient du secret `MEMBER_CODE` du Worker, ou de l'administrateur (onglet Invitations) ; seule son empreinte est stockée, il n'est jamais affiché ni écrit dans le dépôt. Espaces et points ignorés à la saisie ; 10 essais par invitation et par 10 minutes.
-- La landing page affiche le tarif des non-adhérents : 998 € par an. Aucun paiement en ligne n'est prévu dans l'application.
+- **Code adhérent** : depuis la refonte du parcours d'acquisition, il n'est plus exigé par défaut (le lien personnel de parrainage suffit, et l'essai grand public est ouvert). L'administrateur peut le rendre obligatoire pour les inscriptions parrainées (onglet Invitations). Il vient du secret `MEMBER_CODE` ou de l'administration ; seule son empreinte est stockée.
 - Jetons d'invitation et d'observation aléatoires (160 bits), stockés hachés. Observateur : 48 h, une rencontre, une mission ; révocable. Invitation : 14 jours, usage unique.
 - Toutes les autorisations sont vérifiées par le Worker. Écritures : JSON uniquement et même origine. Limitation de requêtes en base (connexion, installation, liens).
 - **Le super-administrateur ne lit pas les données d'une équipe dont il n'est pas coach** (cloisonnement strict). Il gère comptes, équipes, modules, modèles et ne voit que des agrégats anonymes.
@@ -56,3 +55,23 @@ Chaque choix ci-dessous est le plus simple et le plus réversible compatible ave
 - Libellés : « buts attendus » dans les textes ; « xG » seulement comme abréviation sur les petites vignettes, toujours accompagnée de la mention « estimation, modèle simplifié ».
 - Police du système (aucune ressource extérieure : rapidité, hors ligne, confidentialité). Palette du cahier des charges. Mode « plein soleil » noir sur blanc pour l'observateur.
 - Aucune image ni marque de tiers. La landing page utilise des dégradés et des extraits d'interface plutôt que des photographies (aucune photo libre de droits fournie).
+
+## Parcours d'acquisition, parrainage et adhésions (refonte du 6 décembre 2026)
+- **Une seule source pour l'offre** : `shared/offer.ts` (998 €, 5 matchs, 365 jours, fenêtre de reconduction de 30 jours, questionnaire, message de partage, podcast, photographies).
+- **Deux parcours, mêmes contenus** : `/invitation/<jeton>` (parrainé) et `/decouvrir` (grand public). Seuls l'offre, les appels à l'action et quelques phrases changent. Une invitation non reconnue affiche l'offre grand public, avec un message.
+- **Lien personnel réutilisable** par adhérent (40 caractères hexadécimaux aléatoires), créé à la demande. Il ne révèle que le prénom du parrain, et seulement s'il l'a accepté (réglage dans la fenêtre de partage). Les anciennes invitations à usage unique « entraîneur » sont abandonnées ; celles des co-coachs restent.
+- **Le parrainage est attribué par le serveur** à l'inscription, à partir du jeton. Peuvent parrainer : les adhérents dont l'adhésion est en cours (pas les comptes en expérimentation, ni les co-coachs, ni les comptes de démonstration).
+- **Expérimentation** : un match compte quand il est terminé et analysable (4 tirs relevés au moins), dans une équipe dont le compte est coach principal. Ne comptent pas : le match d'exemple, l'équipe de démonstration, les matchs non terminés ou sans relevé. Un match compté le reste (table `trial_matches`) : le modifier ne le recompte pas, le supprimer ne rend pas un essai.
+- **Après le 5e match** : plus de nouveau match tant qu'aucun choix n'est fait ; tout reste lisible et exportable. Une équipe reste ouverte tant qu'un de ses coachs principaux a un accès en cours.
+- **Aucun paiement en ligne**. Filleul : confirmation gratuite en un geste (adhésion d'un an). Grand public : « Demander mon adhésion annuelle » transmet la demande à l'administrateur, qui active l'adhésion après règlement hors application. Rien n'est jamais prélevé.
+- **Reconduction** : le parrain peut reconduire à partir de 30 jours avant l'échéance (et après). L'année s'ajoute à l'échéance en cours. Parrain et filleul sont prévenus dans l'application (pas d'e-mail : aucun service d'envoi).
+- **Garde-fous** : pas d'auto-parrainage, pas de parrainage croisé, un seul parrain par compte, 8 inscriptions par heure et par adresse réseau, limite de filleuls réglable par l'administrateur (aucune par défaut). Ni commission ni rémunération.
+- **Comptes existants** : adhérents sans échéance (type `member`). Les comptes créés par l'administrateur aussi.
+- **Points attendus (XP)** : calculés par le moteur à partir des tirs situés des deux équipes (chaque tir est un tirage indépendant de probabilité égale à son xG) ; probabilités de victoire, nul et défaite, puis 3 × victoire + 1 × nul. Présentés comme une simulation, jamais comme une preuve. L'exemple de la page (0-1, 2,10 contre 0,65 but attendu, 2,43 points attendus) est calculé par ce moteur et vérifié par un test.
+- **Match d'exemple** offert à l'inscription (`matches.demo = 1`) : visible, supprimable, exclu des analyses et du décompte.
+- **Mesure du parcours** : table `events` (nom, variante parrainé ou public, détail court). Aucun cookie, aucun identifiant de personne, aucun outil tiers. Lecture dans l'administration.
+- **Photographies** : aucune n'a été fournie et la session ne peut ni en produire ni en acheter. Les huit emplacements existent ; tant qu'un fichier manque, l'emplacement montre une ambiance lumineuse sobre et réduite, jamais un dessin. Activation : déposer le fichier dans `public/photos/` et passer `ready` à `true` dans `shared/offer.ts`.
+- **Captures produit** : six captures réelles, produites par `node scripts/captures.mjs` à partir de l'équipe de démonstration (30 à 65 Ko chacune). À régénérer quand l'interface change.
+- **Podcast** : composant prêt, invisible tant que `PODCAST` vaut `null` dans `shared/offer.ts`.
+- **Identité visuelle** : nouvelle palette appliquée à toute l'application ; titres en Barlow Condensed (police libre, embarquée, aucune requête extérieure).
+- **Indicateurs individuels** : non proposés (MANAGy n'enregistre aucun joueur) ; ils ne figurent donc pas dans les captures.

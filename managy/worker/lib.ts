@@ -93,12 +93,14 @@ export function checkEmail(e: unknown): string {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) fail(400, 'Adresse e-mail invalide.');
   return s;
 }
-export async function createUser(env: Env, o: { email: string; name: string; password: string; role?: string; demo?: boolean }) {
+export async function createUser(env: Env, o: { email: string; name: string; password: string; role?: string; demo?: boolean; membership?: 'member' | 'trial' | 'guest' }) {
   if (await one(env.DB, 'SELECT id FROM users WHERE email=?', o.email)) fail(409, 'Un compte existe déjà avec cette adresse.');
   const id = uid(), salt = randomToken(16);
   const count = (await one<{ n: number }>(env.DB, 'SELECT COUNT(*) n FROM users WHERE is_demo=0'))?.n ?? 0;
   await run(env.DB, 'INSERT INTO users (id,email,name,password_hash,salt,role,founder,is_demo,created_at) VALUES (?,?,?,?,?,?,?,?,?)',
     id, o.email, o.name, await hashPassword(o.password, salt), salt, o.role ?? 'coach', !o.demo && count < 100 ? 1 : 0, o.demo ? 1 : 0, now());
+  const type = o.membership ?? 'member';
+  await run(env.DB, 'INSERT INTO memberships (user_id,type,status,started_at,updated_at) VALUES (?,?,?,?,?)', id, type, type === 'trial' ? 'trial' : 'active', now(), now());
   return id;
 }
 

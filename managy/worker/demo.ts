@@ -1,5 +1,6 @@
 // Environnement de démonstration : équipe fictive isolée (is_demo), exclue des indicateurs et des agrégats.
 import { MODULE_IDS } from '../shared/catalog';
+import { EXAMPLE_MATCH } from '../shared/offer';
 import { xgOf } from '../shared/xg';
 import type { Zone } from '../shared/types';
 import { activeModel, audit, createTeam, createUser, currentSeason, fail, now, one, randomToken, run, uid, type Env, type User } from './lib';
@@ -17,6 +18,22 @@ const PLAN: { ago: number; opp: string; kind?: string; us: Mix; them: Mix; terr:
   { ago: 10, opp: 'Opposition interne', kind: 'training', us: { close: 2, box_good: 2, outside: 1, goals: 2 }, them: { outside: 2, box_tight: 1, goals: 0 }, terr: 0.55 },
 ];
 const day = (ago: number) => new Date(Date.now() - ago * 86400_000).toISOString().slice(0, 10);
+
+/** Match d'exemple offert à l'inscription : le même que celui de la page de présentation. Hors analyses et hors décompte. */
+export async function seedExample(env: Env, teamId: string, userId: string) {
+  const season = await currentSeason(env, teamId), team = await one<any>(env.DB, 'SELECT category FROM teams WHERE id=?', teamId), model = await activeModel(env, team.category);
+  const id = uid(), base = Date.now() - 86400_000, per = 40 * 60000, stmts: D1PreparedStatement[] = [];
+  stmts.push(env.DB.prepare("INSERT INTO matches (id,team_id,season_id,opponent,kind,date,periods,period_minutes,status,demo,created_by,created_at) VALUES (?,?,?,?,'friendly',?,2,40,'finished',1,?,?)")
+    .bind(id, teamId, season.id, EXAMPLE_MATCH.opponent, new Date(base).toISOString().slice(0, 10), userId, base));
+  const spot: Record<string, [number, number][]> = { close: [[0.5, 0.04], [0.45, 0.06], [0.56, 0.05]], box_good: [[0.52, 0.11], [0.42, 0.13], [0.6, 0.12]], box_tight: [[0.74, 0.08], [0.25, 0.1]], outside: [[0.4, 0.26], [0.62, 0.3]] };
+  for (const team of ['us', 'them'] as const) EXAMPLE_MATCH[team].forEach(([z, o], k) => {
+    const [x, y] = spot[z][k % spot[z].length], period = k % 2 ? 2 : 1, minute = 5 + k * 4, ts = base + (period - 1) * (per + 900000) + minute * 60000;
+    stmts.push(env.DB.prepare(`INSERT INTO shot_events (id,match_id,team,x,y,zone,outcome,origin,period,minute,client_ts,xg,xg_model_id,xg_model_version,source,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'demo',?)`)
+      .bind(uid(), id, team, x, y, z, o, k % 3 ? 'placed' : 'counter', period, (period - 1) * 40 + minute, ts, xgOf(z as Zone, model.coefficients), model.id, model.version, ts));
+  });
+  await env.DB.batch(stmts);
+  return id;
+}
 
 export async function seedDemo(env: Env, admin: User) {
   if (await one(env.DB, 'SELECT id FROM teams WHERE is_demo=1')) fail(409, 'L’équipe de démonstration existe déjà. Supprimez-la pour la recréer.');

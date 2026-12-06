@@ -16,11 +16,30 @@ Le super-administrateur n'est pas encore créé : à faire par le propriétaire 
 ## Commandes
 ```bash
 cd managy && npm ci
-npm test            # 27 tests unitaires (moteur xG, statistiques, territoire, diagnostic, progression)
-npm run e2e         # 101 contrôles de bout en bout (Worker local, base D1 locale neuve, Chromium)
+npm test            # 33 tests unitaires (moteur xG, points attendus, statistiques, territoire, diagnostic, offre)
+npm run e2e         # 158 contrôles de bout en bout (Worker local, base D1 locale neuve, Chromium)
 npm run typecheck
+node scripts/captures.mjs               # régénère les captures de la page de présentation
 npm run migrate:local && npm run dev   # site local sur http://localhost:8788 (mettre SETUP_CODE dans .dev.vars)
 ```
+
+## Parcours d'acquisition (refonte du 6 décembre 2026)
+| Élément | État |
+|---|---|
+| Questionnaire en 5 questions (introduction, réponse = question suivante, retour, progression) | Fait, testé |
+| Landing page complète, variantes parrainée et grand public, bandeau fixe, FAQ (22 questions) | Fait, testé |
+| Captures réelles en maquettes de téléphone, carrousel | Fait (6 captures) |
+| Points attendus (XP) et simulation « match rejoué 100 fois » dans l'application | Fait, testé |
+| Lien personnel de parrainage, partage WhatsApp / SMS / copie / natif, message modifiable | Fait, testé |
+| « Mes filleuls », reconduction, messages au parrain et au filleul | Fait, testé |
+| Expérimentation de 5 matchs, compteur, bilan, confirmation gratuite, arrêt | Fait, testé |
+| Grand public : demande d'adhésion à 998 €, activation par l'administrateur | Fait, testé (aucun paiement en ligne) |
+| Mesure anonyme du parcours et tableau de pilotage | Fait, testé |
+| Composant podcast | Prêt, masqué (aucun fichier fourni) |
+| Page « Confidentialité et conditions » | Faite ; identité de l'éditeur et contact à compléter par le propriétaire |
+| Photographies | **Manquantes** : 8 fichiers attendus dans `public/photos/` |
+
+Photographies attendues (WebP, portrait, environ 1200 × 1600, 100 à 250 Ko, sans texte ni logo) : `hero-coach.webp`, `coach-defeat.webp`, `pilot-navigation.webp`, `basketball-revolution.webp`, `coach-training.webp`, `team-victory.webp`, `private-coaches-circle.webp`, `coach-future.webp`. (`coach-training` n'a pas encore d'emplacement dans la page.)
 
 ## Fait et testé
 | Phase | Contenu | Tests |
@@ -40,6 +59,8 @@ Les 14 tests de la section 23 du cahier des charges sont couverts par `tests/e2e
 - Aucun environnement de préproduction : `npm run deploy` met en ligne immédiatement sur la vraie base.
 - **Test terrain** avec de vrais parents : temps de saisie, tirs oubliés, compréhension. Aucun test automatique ne le remplace.
 - Essai sur de vrais iPhone et Android (les tests tournent sur Chromium en format téléphone).
+- Paiement en ligne : absent. L'adhésion payante passe par une demande et une activation manuelle.
+- Rappels par e-mail (échéance, reconduction) : absents, faute de service d'envoi ; les messages s'affichent dans l'application.
 - Mot de passe oublié : aujourd'hui, l'administrateur génère un mot de passe provisoire (pas d'envoi d'e-mail).
 - Niveau de l'adversaire : enregistré, pas encore utilisé dans les calculs.
 - Ateliers : pas encore de filtre par âge, effectif ou matériel ; pas d'édition par l'administrateur.

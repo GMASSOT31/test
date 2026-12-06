@@ -12,8 +12,8 @@ interface Data {
   season: string; thresholds: { minShots: number }; matches: M[]; shots: (MapShot & { matchId: string; origin: string | null; period: number })[];
   diagnoses: Record<WindowId, Diagnosis>; objectives: { id: string; kind: string; ref: string; label: string; status: string; createdAt: number }[];
 }
-const C = { accent: '#B9F536', data: '#36C5E5', grid: '#2C4034', mute: '#9DB0A3', warn: '#FFB547' };
-const tip = { contentStyle: { background: '#18241E', border: '1px solid #2C4034', borderRadius: 12, color: '#F4F7F2' }, labelStyle: { color: '#9DB0A3' } };
+const C = { accent: '#B5F754', data: '#36C5E5', grid: '#2B3B50', mute: '#A9B6C7', warn: '#FFB547' };
+const tip = { contentStyle: { background: '#192635', border: '1px solid #2B3B50', borderRadius: 12, color: '#FFFFFF' }, labelStyle: { color: '#A9B6C7' } };
 const r2 = (n: number | null) => (n == null ? null : Math.round(n * 100) / 100);
 
 function Chart({ title, hint, children }: { title: string; hint?: string; children: React.ReactElement }) {
@@ -38,7 +38,7 @@ export default function Analysis({ team, go }: { team: Team; go: Go }) {
   };
   const series = ok.map((m) => ({
     name: dateFr(m.date), opp: m.opponent, 'Attendus créés': r2(m.metrics.xg), 'Attendus subis': r2(m.metrics.xgAg), 'Buts marqués': m.stats.us.shotGoals, 'Buts attendus': r2(m.stats.us.xg),
-    'Qualité par tir': r2(m.metrics.xgPerShot), 'Camp adverse': m.metrics.territory == null ? null : Math.round(m.metrics.territory * 100),
+    'Qualité par tir': r2(m.metrics.xgPerShot), 'Points obtenus': m.stats.result === 'W' ? 3 : m.stats.result === 'D' ? 1 : 0, 'Points attendus': m.stats.xp ? r2(m.stats.xp.us) : null, 'Camp adverse': m.metrics.territory == null ? null : Math.round(m.metrics.territory * 100),
   }));
   const shots = data.shots.filter((s) => ok.some((m) => m.id === s.matchId));
   const origins = Object.entries(ORIGIN_LABELS).map(([k, name]) => { const l = shots.filter((s) => s.origin === k); return { name, Nous: l.filter((s) => s.team === 'us').length, Adversaires: l.filter((s) => s.team === 'them').length }; }).filter((o) => o.Nous + o.Adversaires > 0);
@@ -82,7 +82,9 @@ export default function Analysis({ team, go }: { team: Team; go: Go }) {
 
     {series.length > 0 && <button className="w-full py-2 font-semibold text-data underline" onClick={() => setAdv(!adv)} aria-expanded={adv}>{adv ? 'Masquer les graphiques détaillés' : 'Voir plus de graphiques'}</button>}
     {adv && <div className="rise space-y-4">
-      <Chart title="Buts réels et buts attendus" hint="Un écart durable interroge la finition.">
+      <Chart title="Points obtenus et points attendus (XP)" hint="Ce que le classement dit, et ce que les occasions laissaient espérer.">
+        <BarChart data={series} margin={{ left: 0, right: 8, top: 4 }}>{axes()}<Bar dataKey="Points obtenus" fill={C.accent} radius={[4, 4, 0, 0]} /><Bar dataKey="Points attendus" fill={C.warn} radius={[4, 4, 0, 0]} /></BarChart></Chart>
+      <Chart title="Buts réels et buts attendus" hint="Un écart durable est une piste à examiner, pas une preuve.">
         <BarChart data={series} margin={{ left: 0, right: 8, top: 4 }}>{axes()}<Bar dataKey="Buts marqués" fill={C.accent} radius={[4, 4, 0, 0]} /><Bar dataKey="Buts attendus" fill={C.data} radius={[4, 4, 0, 0]} /></BarChart></Chart>
       <Chart title="Qualité moyenne des tirs" hint="Buts attendus par tir."><LineChart data={series} margin={{ left: 0, right: 8, top: 4 }}>{axes()}<Line dataKey="Qualité par tir" stroke={C.accent} strokeWidth={3} dot={{ r: 3 }} connectNulls /></LineChart></Chart>
       {series.some((s) => s['Camp adverse'] != null) && <Chart title="Domination territoriale" hint="Part du temps renseigné passée dans le camp adverse.">

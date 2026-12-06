@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { ORIGIN_LABELS, OUTCOME_LABELS, ZONE_LABELS } from '../../shared/catalog';
 import { SOLIDITY_LABELS, type Diagnosis, type Finding } from '../../shared/diagnostic';
 import type { Drill } from '../../shared/drills';
+import type { MatchStats } from '../../shared/stats';
 import { api, share } from '../api';
 import { Btn, Card, Chip, ErrorBox, PitchLines, Sheet, Spinner, cx, useLoad } from '../ui';
 
 export interface Team { id: string; name: string; club: string; category: string; categoryLabel: string; season: string; role: string; is_demo: number; modules: Record<string, boolean> }
-export interface Session { user: { id: string; name: string; email: string; role: string; founder: boolean }; teams: Team[]; invitesLeft: number }
+export interface Access { type: string; state: 'trial' | 'trial_done' | 'active' | 'expired' | 'stopped'; trialCount: number; trialMax: number; endsAt: number | null; sponsored: boolean; sponsor: string | null; requested: boolean; renewed: boolean; expiresSoon: boolean; canCreate: boolean; canSponsor: boolean }
+export interface Session { user: { id: string; name: string; email: string; role: string; founder: boolean }; teams: Team[]; invitesLeft: number; access: Access }
 export type Go = (to: string, replace?: boolean) => void;
 export const KIND_LABELS: Record<string, string> = { official: 'Officiel', friendly: 'Amical', training: 'Opposition' };
 export const fr = (n: number | null | undefined, d = 2) => (n == null || !Number.isFinite(n) ? '—' : n.toFixed(d).replace('.', ','));
@@ -45,6 +47,30 @@ export function ObserverInvite({ matchId, team, onClose, onDone }: { matchId: st
       <p className="text-center text-sm text-mute">Lien valable 48 heures, limité à cette rencontre. Vous pouvez le désactiver à tout moment.</p>
     </div>}
   </Sheet>;
+}
+
+/** Rapport XP : ce que le score dit, et ce que les occasions laissaient espérer. Même composant dans l'application et sur la page de présentation. */
+export function XpReport({ stats, us, them, demo }: { stats: MatchStats; us: string; them: string; demo?: boolean }) {
+  const x = stats.xp, pts = stats.result === 'W' ? [3, 0] : stats.result === 'D' ? [1, 1] : [0, 3];
+  if (!x) return null;
+  const w = Math.round(x.win * 100), l = Math.round(x.loss * 100), d = 100 - w - l;
+  return <div className="rounded-2xl border border-line bg-card p-4" data-testid="xp-report">
+    <div className="flex items-center justify-between"><span className="eyebrow">Rapport XP</span>{demo && <span className="rounded-full border border-warn px-2 py-0.5 text-xs font-bold text-warn">Exemple de démonstration</span>}</div>
+    <div className="mt-2 flex items-center justify-between gap-2"><span className="min-w-0 flex-1 truncate font-bold">{us}</span><span className="display text-4xl">{stats.us.goals} — {stats.them.goals}</span><span className="min-w-0 flex-1 truncate text-right font-bold">{them}</span></div>
+    <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className="rounded-xl bg-card2 p-3 text-center"><div className="display text-3xl">{pts[0]}</div><div className="eyebrow mt-1 leading-tight">Points obtenus</div></div>
+      <div className="rounded-xl bg-card2 p-3 text-center"><div className="display text-3xl text-accent" data-testid="xp-us">{fr(x.us)}</div><div className="eyebrow mt-1 leading-tight">Points attendus (XP)</div></div>
+      <div className="rounded-xl bg-card2 p-3 text-center"><div className="display text-3xl text-accent">{fr(stats.us.xg)}</div><div className="eyebrow mt-1 leading-tight">Buts attendus · {us}</div></div>
+      <div className="rounded-xl bg-card2 p-3 text-center"><div className="display text-3xl text-data">{fr(stats.them.xg)}</div><div className="eyebrow mt-1 leading-tight">Buts attendus · adversaire</div></div>
+    </div>
+    <div className="mt-4"><div className="mb-1.5 text-sm font-semibold">Si ce match était rejoué 100 fois avec les mêmes occasions</div>
+      <div className="flex h-8 overflow-hidden rounded-full text-xs font-bold" role="img" aria-label={`${w} victoires, ${d} nuls, ${l} défaites sur 100`}>
+        {w > 0 && <div className="flex items-center justify-center bg-accent text-onaccent" style={{ width: `${w}%` }}>{w >= 8 ? w : ''}</div>}
+        {d > 0 && <div className="flex items-center justify-center bg-mute text-bg" style={{ width: `${d}%` }}>{d >= 8 ? d : ''}</div>}
+        {l > 0 && <div className="flex items-center justify-center bg-bad text-bg" style={{ width: `${l}%` }}>{l >= 8 ? l : ''}</div>}</div>
+      <div className="mt-1.5 flex justify-between text-xs text-mute"><span><i className="mr-1 inline-block h-2 w-2 rounded-full bg-accent" />{w} victoires</span><span><i className="mr-1 inline-block h-2 w-2 rounded-full bg-mute" />{d} nuls</span><span><i className="mr-1 inline-block h-2 w-2 rounded-full bg-bad" />{l} défaites</span></div></div>
+    <p className="mt-3 text-xs text-mute">Simulation fondée sur les tirs relevés et un modèle simplifié : une aide à la lecture du match, à croiser avec le contexte et votre regard. Ce n’est pas une preuve.</p>
+  </div>;
 }
 
 export interface MapShot { team: 'us' | 'them'; x: number | null; y: number | null; outcome: string; xg: number | null; zone?: string }

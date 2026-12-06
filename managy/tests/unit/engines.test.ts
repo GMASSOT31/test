@@ -164,3 +164,35 @@ describe('boucle de progression et ressenti', () => {
     }
   });
 });
+
+import { expectedPoints } from '../../shared/stats';
+import { EXAMPLE_MATCH, OFFER, QUIZ, cleanAnswers, personalize } from '../../shared/offer';
+describe('points attendus (XP)', () => {
+  it('aucun tir situé : rien à estimer', () => { expect(expectedPoints([])).toBeNull(); expect(matchStats(ev([shot('us', 'unknown', 'goal', { x: null, y: null })])).xp).toBeNull(); });
+  it('un seul tir à 0,40 : 40 % de victoires, 60 % de nuls', () => {
+    const x = expectedPoints([shot('us', 'close')])!;
+    expect([x.win, x.draw, x.loss]).toEqual([0.4, 0.6, 0]); expect(x.us).toBeCloseTo(1.8); expect(x.them).toBeCloseTo(0.6);
+  });
+  it('probabilités cohérentes et symétriques', () => {
+    const shots = [...many(5, () => shot('us', 'box_good')), ...many(3, () => shot('them', 'close'))], x = expectedPoints(shots)!;
+    expect(x.win + x.draw + x.loss).toBeCloseTo(1, 2);
+    const y = expectedPoints(shots.map((s) => ({ ...s, team: s.team === 'us' ? 'them' : 'us' } as Shot)))!;
+    expect([y.win, y.loss, y.us]).toEqual([x.loss, x.win, x.them]);
+  });
+  it('les tirs au but et les tirs sans position sont exclus', () => {
+    expect(expectedPoints([shot('us', 'close'), shot('them', 'penalty', 'goal', { shootout: true }), shot('them', 'unknown', 'goal', { x: null, y: null, xg: null })])!.loss).toBe(0);
+  });
+  it('match d’exemple de la présentation : perdu 0-1, mais davantage de points attendus', () => {
+    const mk = (team: Side, l: readonly (readonly [string, string])[]) => l.map(([z, o]) => shot(team, z as Zone, o as Outcome));
+    const s = matchStats(ev([...mk('us', EXAMPLE_MATCH.us), ...mk('them', EXAMPLE_MATCH.them)]));
+    expect([s.us.goals, s.them.goals, s.us.xg, s.them.xg]).toEqual([0, 1, 2.1, 0.65]);
+    expect(s.xp!.us).toBeGreaterThan(2); expect(s.xp!.us).toBeGreaterThan(s.xp!.them);
+  });
+});
+describe('offre et questionnaire', () => {
+  it('cinq questions, réponses filtrées, phrases adaptées sans score', () => {
+    expect(QUIZ).toHaveLength(5); expect(OFFER.price).toBe(998); expect(OFFER.trialMatches).toBe(5);
+    expect(cleanAnswers({ priority: 'attack', pain: 'inconnu', autre: 'x' })).toEqual({ priority: 'attack' });
+    expect(personalize({ priority: 'defense' }).priority).toMatch(/solidité défensive/); expect(personalize({}).priority).toBeNull();
+  });
+});

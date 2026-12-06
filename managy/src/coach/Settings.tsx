@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CATEGORIES, MODULES } from '../../shared/catalog';
 import { api, share } from '../api';
 import { Btn, Card, Chip, ErrorBox, Sheet, Toggle, useLoad } from '../ui';
+import { Referrals } from './Membership';
 import type { Go, Session, Team } from './shared';
 
 interface Inv { id: string; kind: string; team: string | null; status: string; opened: boolean; expiresAt: number }
@@ -33,7 +34,7 @@ export default function Settings({ session, team, go, reload, pick }: { session:
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); a.download = `managy-${team!.name.replace(/\W+/g, '-')}.json`; a.click();
   };
   return <div className={team ? 'space-y-5' : 'mx-auto max-w-lg space-y-5 px-4 py-6'}>
-    {!team && <div><div className="display text-3xl text-accent">MANAGy</div><p className="mt-2 text-lg">Bienvenue {session.user.name}. Créez votre première équipe pour commencer.</p></div>}
+    {!team && <div><div className="display text-4xl text-accent">MANAGy.</div><p className="mt-2 text-lg">Bienvenue {session.user.name}. Créez votre première équipe pour commencer.</p></div>}
     {msg && <p role="status" className="rounded-xl bg-card2 p-3 text-sm">{msg}</p>}
     {error && <ErrorBox>{error}</ErrorBox>}
 
@@ -50,13 +51,14 @@ export default function Settings({ session, team, go, reload, pick }: { session:
         {MODULES.map((m) => <div key={m.id} className="border-t border-line first:border-0"><Toggle on={team.modules[m.id]} label={m.label} hint={m.hint}
           onChange={async (v) => { await api('/api/teams/' + team.id, { method: 'PATCH', body: { modules: { [m.id]: v } } }); reload(); }} /></div>)}</Card></section>}
 
-    <section><div className="eyebrow mb-2">Invitations</div>
+    <Referrals access={session.access} />
+
+    <section><div className="eyebrow mb-2">Mon staff</div>
       <Card className="space-y-2">
         {team?.role === 'coach' && <Btn className="w-full" onClick={() => invite('cocoach')}>Inviter un coach de mon équipe</Btn>}
-        <Btn kind={team?.role === 'coach' ? 'ghost' : 'primary'} className="w-full" onClick={() => invite('coach')} disabled={session.invitesLeft <= 0}>{session.user.role === 'superadmin' ? 'Faire découvrir MANAGy' : 'Inviter un autre entraîneur'}</Btn>
-        <p className="text-sm text-mute">{session.user.role === 'superadmin' ? 'Le lien ouvre un court questionnaire, puis la présentation de MANAGy.' : `${session.invitesLeft} invitation(s) personnelle(s) disponible(s). MANAGy se découvre uniquement par cooptation.`}</p>
+        <p className="text-sm text-mute">Un co-coach rejoint votre équipe avec son propre compte : mêmes matchs, mêmes analyses.</p>
         {inv.data?.invitations.slice(0, 8).map((i) => <div key={i.id} className="flex items-center gap-2 border-t border-line pt-2 text-sm">
-          <span className="min-w-0 flex-1 truncate">{i.kind === 'cocoach' ? `Co-coach · ${i.team}` : 'Entraîneur'}{i.status === 'pending' && i.opened ? ' · ouverte' : ''}</span><Chip tone={i.status === 'used' ? 'accent' : 'mute'}>{INV_STATUS[i.status]}</Chip>
+          <span className="min-w-0 flex-1 truncate">{i.kind === 'cocoach' ? `Co-coach · ${i.team}` : 'Ancienne invitation'}{i.status === 'pending' && i.opened ? ' · ouverte' : ''}</span><Chip tone={i.status === 'used' ? 'accent' : 'mute'}>{INV_STATUS[i.status]}</Chip>
           {i.status === 'pending' && <button className="text-bad underline" onClick={async () => { await api('/api/invitations/' + i.id, { method: 'DELETE' }); inv.reload(); reload(); }}>Annuler</button>}</div>)}
       </Card></section>
 
