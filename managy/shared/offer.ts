@@ -10,16 +10,16 @@ export const priceLabel = `${OFFER.price} €`;
 /** Podcast : laisser `null` tant qu'aucun fichier n'est fourni (le lecteur reste alors invisible). */
 export const PODCAST: null | { url: string; title: string; description: string; cover?: string; duration: string; source?: string } = null;
 
-/** Photographies attendues dans public/photos/<nom>.webp. Passer à `true` quand le fichier est déposé. */
+/** Visuels de public/photos/<nom>.webp (832 × 1216). Images d'illustration générées par IA le 6 décembre 2026 ; `ready: false` masque un emplacement. */
 export const PHOTOS: Record<string, { ready: boolean; alt: string }> = {
-  'hero-coach': { ready: false, alt: 'Un entraîneur de dos face à un terrain éclairé par les projecteurs' },
-  'coach-defeat': { ready: false, alt: 'Un entraîneur seul sur son banc après une défaite' },
-  'pilot-navigation': { ready: false, alt: 'Un pilote concentré devant ses instruments de navigation' },
-  'basketball-revolution': { ready: false, alt: 'Un tir à trois points dans une salle de basketball' },
-  'coach-training': { ready: false, alt: 'Un entraîneur explique une situation à ses joueurs' },
-  'team-victory': { ready: false, alt: 'Une équipe amateur célèbre une victoire avec son entraîneur' },
-  'private-coaches-circle': { ready: false, alt: 'Des entraîneurs échangent autour d’une table dans un club-house' },
-  'coach-future': { ready: false, alt: 'Un entraîneur avance vers un terrain illuminé' },
+  'hero-coach': { ready: true, alt: 'Un entraîneur de dos face à un terrain éclairé par les projecteurs' },
+  'coach-defeat': { ready: true, alt: 'Un entraîneur seul sur son banc après une défaite' },
+  'pilot-navigation': { ready: true, alt: 'Un pilote concentré devant ses instruments de navigation' },
+  'basketball-revolution': { ready: true, alt: 'Un tir à trois points dans une salle de basketball' },
+  'coach-training': { ready: true, alt: 'Un entraîneur explique une situation à ses joueurs' },
+  'team-victory': { ready: true, alt: 'Une équipe amateur célèbre une victoire avec son entraîneur' },
+  'private-coaches-circle': { ready: true, alt: 'Des entraîneurs échangent autour d’une table dans un club-house' },
+  'coach-future': { ready: true, alt: 'Un entraîneur avance vers un terrain illuminé' },
 };
 
 export const QUIZ: { id: string; q: string; a: { id: string; label: string }[] }[] = [

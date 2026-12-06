@@ -21,9 +21,9 @@ function Photo({ name, children, tall, eager }: { name: string; children?: React
   // Sans photographie, l'emplacement reste discret ; avec, il occupe l'écran.
   return <div className={cx('relative isolate flex flex-col justify-end overflow-hidden', tall ? 'min-h-[100dvh]' : p?.ready ? 'min-h-[62dvh]' : 'min-h-[30dvh]')} data-photo={name}>
     {p?.ready
-      ? <img src={`/photos/${name}.webp`} alt={p.alt} width={1200} height={1600} loading={eager ? 'eager' : 'lazy'} fetchPriority={eager ? 'high' : undefined} decoding="async" className="absolute inset-0 -z-20 h-full w-full object-cover" />
+      ? <img src={`/photos/${name}.webp`} alt={p.alt} width={832} height={1216} loading={eager ? 'eager' : 'lazy'} fetchPriority={eager ? 'high' : undefined} decoding="async" className="absolute inset-0 -z-20 h-full w-full object-cover" />
       : <div aria-hidden className="absolute inset-0 -z-20" style={{ background: 'radial-gradient(90% 55% at 50% 8%, rgba(181,247,84,0.16) 0%, rgba(54,197,229,0.07) 38%, transparent 70%), linear-gradient(180deg, #152336 0%, #0A111B 78%)' }} />}
-    <div aria-hidden className="absolute inset-0 -z-10" style={{ background: 'linear-gradient(180deg, rgba(10,17,27,0.25) 0%, rgba(10,17,27,0.55) 45%, #0A111B 96%)' }} />
+    <div aria-hidden className="absolute inset-0 -z-10" style={{ background: tall ? 'linear-gradient(180deg, rgba(10,17,27,0.35) 0%, rgba(10,17,27,0.05) 16%, rgba(10,17,27,0.5) 55%, #0A111B 97%)' : 'linear-gradient(180deg, rgba(10,17,27,0.1) 0%, rgba(10,17,27,0.45) 50%, #0A111B 96%)' }} />
     {children}
   </div>;
 }
@@ -230,8 +230,9 @@ export default function Landing({ variant, answers, notice, onActivate, track, g
       <P>MANAGy a été conçu pour vous aider à multiplier les occasions de vivre ces moments.</P></Reveal></section>
 
     {/* 8 — Gains */}
-    <Sec alt><T>Moins de suppositions. Plus de précision.</T>
-      <div className="mt-6 grid gap-3">{GAINS.map(([t, d], i) => <div key={t} className="rounded-2xl border border-line bg-card p-4"><div className="display text-2xl text-accent">0{i + 1}</div><div className="mt-1 text-lg font-bold">{t}</div><p className="mt-1 text-mute">{d}</p></div>)}</div></Sec>
+    <Photo name="coach-training"><div className="px-6 pb-2 pt-24"><Reveal><T>Moins de suppositions. Plus de précision.</T></Reveal></div></Photo>
+    <Sec>
+      <div className="grid gap-3">{GAINS.map(([t, d], i) => <div key={t} className="rounded-2xl border border-line bg-card p-4"><div className="display text-2xl text-accent">0{i + 1}</div><div className="mt-1 text-lg font-bold">{t}</div><p className="mt-1 text-mute">{d}</p></div>)}</div></Sec>
 
     {/* 9 — Preuves produit */}
     <section className="py-14"><Reveal>
@@ -309,6 +310,7 @@ export default function Landing({ variant, answers, notice, onActivate, track, g
         note={v.sponsored ? `${priceLabel} offerts cette année · ${OFFER.trialMatches} matchs pour vous convaincre` : 'Sans carte bancaire · Sans engagement'} />
       <div className="mt-12 text-center"><div className="display text-3xl text-accent">MANAGy.</div><div className="mt-1 font-semibold">Observez. Comprenez. Progressez.</div><div className="mt-1 text-sm text-mute">Le cercle privé des entraîneurs qui ne cessent jamais d’apprendre.</div></div>
       <div className="mt-8 flex justify-center gap-5 text-sm text-mute"><button className="underline" onClick={() => go('/confidentialite')}>Confidentialité et conditions</button><button className="underline" onClick={() => go('/')}>J’ai déjà un compte</button></div>
+      <p className="mt-4 text-center text-xs text-mute">Photographies d’illustration générées par intelligence artificielle. Captures d’écran réelles de l’application.</p>
     </Reveal></div></Photo>
 
     {/* Bandeau fixe */}

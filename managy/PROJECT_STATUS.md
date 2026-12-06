@@ -17,7 +17,7 @@ Le super-administrateur n'est pas encore créé : à faire par le propriétaire 
 ```bash
 cd managy && npm ci
 npm test            # 33 tests unitaires (moteur xG, points attendus, statistiques, territoire, diagnostic, offre)
-npm run e2e         # 158 contrôles de bout en bout (Worker local, base D1 locale neuve, Chromium)
+npm run e2e         # 159 contrôles de bout en bout (Worker local, base D1 locale neuve, Chromium)
 npm run typecheck
 node scripts/captures.mjs               # régénère les captures de la page de présentation
 npm run migrate:local && npm run dev   # site local sur http://localhost:8788 (mettre SETUP_CODE dans .dev.vars)
@@ -37,9 +37,7 @@ npm run migrate:local && npm run dev   # site local sur http://localhost:8788 (m
 | Mesure anonyme du parcours et tableau de pilotage | Fait, testé |
 | Composant podcast | Prêt, masqué (aucun fichier fourni) |
 | Page « Confidentialité et conditions » | Faite ; identité de l'éditeur et contact à compléter par le propriétaire |
-| Photographies | **Manquantes** : 8 fichiers attendus dans `public/photos/` |
-
-Photographies attendues (WebP, portrait, environ 1200 × 1600, 100 à 250 Ko, sans texte ni logo) : `hero-coach.webp`, `coach-defeat.webp`, `pilot-navigation.webp`, `basketball-revolution.webp`, `coach-training.webp`, `team-victory.webp`, `private-coaches-circle.webp`, `coach-future.webp`. (`coach-training` n'a pas encore d'emplacement dans la page.)
+| Visuels des grandes sections | Faits : 8 images d'illustration générées par IA, dans `public/photos/` (13 à 72 Ko), signalées en pied de page |
 
 ## Fait et testé
 | Phase | Contenu | Tests |

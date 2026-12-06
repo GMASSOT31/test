@@ -100,6 +100,8 @@ try {
   ok(img.length === 7 && img.every(([st, size, w, alt]) => st === 200 && size > 5000 && size < 250000 && w && alt), 'captures réelles : présentes, légères, dimensionnées, décrites');
   for (let y = 0; y < await cp.evaluate(() => document.body.scrollHeight); y += 600) { await cp.evaluate((v) => scrollTo(0, v), y); await cp.waitForTimeout(60); }
   await cp.waitForTimeout(900); await cp.screenshot({ path: join(shots, 'landing-full.png'), fullPage: true });
+  const photos = await cp.evaluate(async () => Promise.all([...document.querySelectorAll('img[src^="/photos/"]')].map(async (i) => { const r = await fetch(i.src); return [r.status, (await r.blob()).size, i.naturalWidth, i.alt.length > 10, i.loading]; })));
+  ok(photos.length === 8 && photos.every(([st, size, w, alt]) => st === 200 && size > 8000 && size < 250000 && w === 832 && alt) && photos[0][4] === 'eager' && photos.slice(1).every((x) => x[4] === 'lazy'), 'huit visuels : légers, décrits, le premier prioritaire, les autres différés');
   await cp.getByRole('button', { name: 'Activer mon invitation MANAGy' }).click();
   ok(/Parrainé par Admin/.test(await cp.getByTestId('conditions').innerText()) && /première année offerte/.test(await cp.getByTestId('conditions').innerText()) && /Aucune carte bancaire/.test(await cp.getByTestId('conditions').innerText()), 'conditions affichées avant l’activation');
   ok(!(await cp.locator('input[autocomplete^="cc-"], input[name*=card i]').count()) && !(await cp.getByLabel('Code adhérent').count()), 'ni carte bancaire ni code demandé');
