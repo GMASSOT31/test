@@ -1,6 +1,6 @@
 # MANAGy — état du projet
 
-Dernière mise à jour : 6 décembre 2026. **En ligne** : https://managy.gabriel-massot31.workers.dev (version `7975c5af`, refonte du parcours d’acquisition avec ses visuels ; migrations `0001` et `0002` appliquées).
+Dernière mise à jour : 6 décembre 2026. **En ligne** : https://managy.gabriel-massot31.workers.dev (version `27610642`, nouvelle saisie du parent ; migrations `0001` et `0002` appliquées).
 
 ## Hébergement (vérifié le 6 décembre 2026)
 | Élément | Valeur |
