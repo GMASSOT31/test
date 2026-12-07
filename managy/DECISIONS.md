@@ -86,3 +86,4 @@ Chaque choix ci-dessous est le plus simple et le plus réversible compatible ave
 - Tir depuis son propre camp, ou sans position : dans le menu « ⋯ ».
 - Terrain dessiné aux proportions réelles (68 × 105), coins arrondis ; panneaux et boutons en pilules avec une lueur discrète. Le mode plein soleil garde un contraste maximal.
 - Correctif associé : les tailles de texte des boutons étaient écrasées dans toute l'application par une règle CSS hors couche ; elle est désormais dans la couche de base.
+- **Fin du match** : une fois tout envoyé, le parent voit un bouton « Fermer » (si le téléphone refuse la fermeture, une phrase lui dit de fermer l'onglet). Quand le coach a lancé lui-même la saisie depuis sa rencontre (« Saisir moi-même », mémorisé sur l'appareil), le bouton devient « Voir l'analyse du match » et le ramène à la rencontre dans son espace.

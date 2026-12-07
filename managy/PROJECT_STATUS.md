@@ -17,7 +17,7 @@ Le super-administrateur n'est pas encore créé : à faire par le propriétaire 
 ```bash
 cd managy && npm ci
 npm test            # 33 tests unitaires (moteur xG, points attendus, statistiques, territoire, diagnostic, offre)
-npm run e2e         # 169 contrôles de bout en bout (Worker local, base D1 locale neuve, Chromium)
+npm run e2e         # 172 contrôles de bout en bout (Worker local, base D1 locale neuve, Chromium)
 npm run typecheck
 node scripts/captures.mjs               # régénère les captures de la page de présentation
 npm run migrate:local && npm run dev   # site local sur http://localhost:8788 (mettre SETUP_CODE dans .dev.vars)
@@ -66,6 +66,7 @@ Les 14 tests de la section 23 du cahier des charges sont couverts par `tests/e2e
 - Sauvegardes : celles de D1 (Time Travel) ; pas d'export global automatisé.
 
 ## Problèmes connus
+- Test instable : « rien n'est parti pendant la coupure » échoue environ une fois sur trois ou quatre. La simulation de coupure réseau du navigateur de test laisse parfois passer les requêtes après le rechargement de la page ; l'application, elle, n'est pas en cause (aucune perte ni doublon constaté).
 - Deux observateurs sur le même match utilisent chacun l'horloge de leur téléphone.
 - La première ouverture d'un lien d'observation demande du réseau ; ensuite la page fonctionne sans.
 - Le changement de saison (administrateur) masque les matchs précédents dans l'application ; ils restent en base et dans l'export.

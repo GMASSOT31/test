@@ -47,6 +47,9 @@ export default function Observer({ token }: { token: string }) {
   const [menu, setMenu] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [closeHint, setCloseHint] = useState(false);
+  // Saisie lancée par le coach lui-même sur cet appareil : on lui proposera de revenir à son espace.
+  const coachMatch = useMemo(() => { try { return localStorage.getItem('managy-self:' + token); } catch { return null; } }, [token]);
   const svg = useRef<SVGSVGElement>(null), zoom = useRef<SVGSVGElement>(null), switched = useRef(0);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 2200); return () => clearTimeout(t); }, [toast]);
   useEffect(() => { if (!confirm) return; const t = setTimeout(() => setConfirm(false), 4000); return () => clearTimeout(t); }, [confirm]);
@@ -191,7 +194,11 @@ export default function Observer({ token }: { token: string }) {
       <div className="neo mt-2 rounded-3xl p-5 text-center">
         <div className="display text-4xl text-accent">Merci !</div>
         <p className="mt-2 text-lg">Vos observations vont aider l’équipe à progresser.</p>
-        <p className="mt-2 text-mute">{pendingN ? 'Gardez cette page ouverte : l’envoi se terminera dès que le réseau reviendra.' : 'Tout est bien enregistré. Vous pouvez fermer cette page.'}</p>
+        <p className="mt-2 text-mute">{pendingN ? 'Gardez cette page ouverte : l’envoi se terminera dès que le réseau reviendra.' : coachMatch ? 'Tout est bien enregistré. Votre analyse est prête.' : 'Tout est bien enregistré.'}</p>
+        {!pendingN && (coachMatch
+          ? <button onClick={() => { location.href = '/matchs/' + coachMatch; }} className="glow mt-4 min-h-14 w-full rounded-full bg-accent text-lg font-extrabold text-onaccent active:scale-[0.98]">Voir l’analyse du match</button>
+          : <button onClick={() => { window.close(); setTimeout(() => setCloseHint(true), 400); }} className="glow mt-4 min-h-14 w-full rounded-full bg-accent text-lg font-extrabold text-onaccent active:scale-[0.98]">Fermer</button>)}
+        {closeHint && <p className="mt-3 text-sm text-mute" role="status">Votre téléphone ne nous laisse pas fermer cette page à votre place : fermez simplement l’onglet ou revenez à votre messagerie.</p>}
       </div>
       {shotsOn && d.ev.shots.length > 0 && <><div className="eyebrow mt-5">Un oubli ? Touchez un tir pour le compléter</div>
         <ShotList shots={d.ev.shots} name={name} onPick={setEdit} /></>}

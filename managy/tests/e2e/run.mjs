@@ -326,7 +326,18 @@ const tpage = await parent.newPage(); await tpage.goto('/o/' + tl.token); await 
   eq(bd.events.territory.map((t) => t.state), ['opp', 'own', 'pause'], 'changements de camp et arrêt de jeu enregistrés');
   await endPeriod(bp, 'Mi-temps'); await bp.getByRole('button', { name: 'Démarrer la 2e période' }).click();
   ok(await bp.getByTestId('hint').isVisible() && !(await bp.locator('[data-lit="1"]').count()), 'à la reprise, on redemande le camp du ballon');
-  await bp.close();
+  await endPeriod(bp, 'Fin du match'); await bp.getByText('Merci !').waitFor(); await synced(bp);
+  ok(!(await bp.getByRole('button', { name: 'Voir l’analyse du match' }).count()), 'parent : aucun accès proposé vers l’espace coach');
+  await bp.getByRole('button', { name: 'Fermer', exact: true }).click();
+  await Promise.race([bp.waitForEvent('close'), bp.getByText('fermez simplement l’onglet', { exact: false }).waitFor()]).catch(() => {});
+  ok(bp.isClosed() || await bp.getByText('fermez simplement l’onglet', { exact: false }).isVisible(), 'parent : bouton « Fermer », avec une consigne si le téléphone refuse');
+  if (!bp.isClosed()) await bp.close();
+  const sm = (await call(coach, 'POST', `/api/teams/${team1}/matches`, { opponent: 'Seul' })).body.id;
+  await cp.goto('/matchs/' + sm); await cp.getByRole('button', { name: 'Saisir moi-même' }).click();
+  await cp.getByRole('button', { name: 'Démarrer le match' }).click(); await endPeriod(cp, 'Mi-temps');
+  await cp.getByRole('button', { name: 'Démarrer la 2e période' }).click(); await endPeriod(cp, 'Fin du match');
+  await cp.getByRole('button', { name: 'Voir l’analyse du match' }).click(); await cp.waitForURL('**/matchs/' + sm); await cp.getByTestId('match-score').waitFor();
+  ok(!(await cp.getByRole('button', { name: 'Fermer', exact: true }).count()), 'coach qui saisit seul : retour direct à la rencontre dans son espace');
 
   // ---------- 13. Changement de modèle xG ----------
   const demo = await call(admin, 'POST', '/api/admin/demo'); // créée avec le modèle initial

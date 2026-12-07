@@ -69,7 +69,9 @@ export function MatchDetail({ id, team, go }: { id: string; team: Team; go: Go }
   if (!data) return <Spinner />;
   const { match: m, stats: s } = data, done = m.status === 'finished';
   const patch = async (body: unknown) => { await api('/api/matches/' + id, { method: 'PATCH', body }); reload(); };
-  const self = async () => { const r = await api(`/api/matches/${id}/observers`, { body: { mission: team.modules.territory ? 'both' : 'shots' } }); location.href = r.path; };
+  const self = async () => { const r = await api(`/api/matches/${id}/observers`, { body: { mission: team.modules.territory ? 'both' : 'shots' } });
+    try { localStorage.setItem('managy-self:' + r.token, id); } catch { /* stockage indisponible */ } // la saisie saura revenir à l'espace coach
+    location.href = r.path; };
   const axis = async (f: Finding, status: 'active' | 'ignored') => {
     await api(`/api/teams/${team.id}/objectives`, { body: { kind: 'axis', ref: f.axis, status, source: 'diagnostic' } });
     setMsg(status === 'active' ? `Axe retenu : ${f.axisLabel}. Retrouvez-le dans l’onglet Séances.` : 'Axe écarté. Vous restez seul juge.');
