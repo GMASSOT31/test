@@ -29,7 +29,7 @@ export const ORIGINS = Object.keys(ORIGIN_LABELS) as Origin[];
 
 /** Modules activables. `core` = toujours actifs ; les autres sont réglables par équipe et par l'administrateur. */
 export const MODULES: { id: string; label: string; hint: string; def: boolean }[] = [
-  { id: 'territory', label: 'Occupation territoriale', hint: 'Mesurer le temps passé dans chaque camp.', def: false },
+  { id: 'territory', label: 'Occupation territoriale', hint: 'Le parent indique aussi dans quel camp se trouve le ballon.', def: true },
   { id: 'trainings', label: 'Suivi des entraînements', hint: 'Noter les séances et suivre leurs effets.', def: true },
   { id: 'drills', label: 'Idées d’ateliers', hint: 'Des situations concrètes pour chaque axe de travail.', def: true },
   { id: 'notebook', label: 'Cahier du coach', hint: 'Notes partagées entre les coachs de l’équipe.', def: false },

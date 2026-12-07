@@ -26,7 +26,7 @@ export function Chip({ children, tone }: { children: ReactNode; tone?: 'accent' 
 }
 export function Sheet({ children, onClose, title }: { children: ReactNode; onClose: () => void; title?: string }) {
   return <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/60" onClick={onClose} role="dialog" aria-modal="true" aria-label={title}>
-    <div className="sheet safe-b max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border-t border-line bg-card px-4 pt-4" onClick={(e) => e.stopPropagation()}>
+    <div className="sheet safe-b max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-[2rem] border-t border-line bg-card px-4 pt-4" onClick={(e) => e.stopPropagation()}>
       {title && <div className="mb-3 flex items-center justify-between"><h2 className="display text-xl">{title}</h2>
         <button onClick={onClose} aria-label="Fermer" className="h-11 w-11 rounded-full bg-card2 text-xl">✕</button></div>}
       {children}

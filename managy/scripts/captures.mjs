@@ -43,13 +43,14 @@ try {
   await page.getByText('Évolution de l’équipe').evaluate((el) => scrollTo(0, el.getBoundingClientRect().top + scrollY - 420)); await snap(page, 'managy-progression');
   await page.getByText('Carte des occasions').evaluate((el) => scrollTo(0, el.getBoundingClientRect().top + scrollY - 110)); await snap(page, 'managy-shotmap');
   // Saisie en direct : quelques tirs sur le match à venir, depuis un lien d'observation
-  const link = await post(`/api/matches/${next.id}/observers`, { mission: 'shots' });
+  const link = await post(`/api/matches/${next.id}/observers`, { mission: 'both' });
   await page.goto(link.path); await page.getByRole('button', { name: 'Démarrer le match' }).click();
   const tap = async (x, y, label) => {
-    const pt = await page.evaluate(([px, py]) => { const s = document.querySelector('[data-testid=pitch]'), p = new DOMPoint(px * 340, py * 480).matrixTransform(s.getScreenCTM()); return [p.x, p.y]; }, [x, y]);
+    const pt = await page.evaluate(([px, py]) => { const s = document.querySelector('[data-testid=pitch]'), p = new DOMPoint(px * 340, py * 525).matrixTransform(s.getScreenCTM()); return [p.x, p.y]; }, [x, y]);
     await page.touchscreen.tap(pt[0], pt[1]); await page.getByRole('button', { name: label, exact: true }).click();
   };
-  await tap(0.46, 0.06, 'Arrêté'); await tap(0.6, 0.13, 'Non cadré'); await tap(0.4, 0.82, 'Contré'); await tap(0.52, 0.045, '⚽ But');
+  const half = async (y) => { const pt = await page.evaluate((py) => { const s = document.querySelector('[data-testid=pitch]'), p = new DOMPoint(170, py * 525).matrixTransform(s.getScreenCTM()); return [p.x, p.y]; }, y); await page.touchscreen.tap(pt[0], pt[1]); await page.waitForTimeout(650); };
+  await half(0.75); await tap(0.4, 0.82, 'Contré par un joueur'); await half(0.3); await tap(0.46, 0.06, 'Arrêté par le gardien'); await tap(0.6, 0.13, 'À côté ou au-dessus'); await tap(0.52, 0.045, 'But !');
   await snap(page, 'managy-match-input');
   console.log(sh(`ls -la ${out}`));
 } finally { await browser.close(); stop(); rmSync(state, { recursive: true, force: true }); }

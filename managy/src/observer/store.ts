@@ -59,9 +59,7 @@ export function derive(b: Blob) {
   const phase: Phase = done ? 'finished' : !period ? 'before' : ended ? 'break' : 'running';
   const stats = matchStats(ev, n);
   const terr = phase === 'running' ? ev.territory.filter((t) => t.period === period).pop()?.state ?? null : null;
-  // Sens d'attaque : notre équipe attaque vers le haut aux périodes impaires, inversé automatiquement ensuite.
-  const livePeriod = phase === 'break' ? period + 1 : Math.max(1, period);
-  const usUp = (livePeriod % 2 === 1) !== b.flip;
+  const usUp = true; // l'écran est toujours vu depuis le camp du parent, même après la mi-temps
   return { ev, phase, period, start, stats, terr: terr as TerritoryState | null, usUp, score: [stats.us.goals, stats.them.goals] as const };
 }
 export const ordinal = (p: number) => (p === 1 ? '1re' : p + 'e');

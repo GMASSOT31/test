@@ -14,11 +14,6 @@ export const KIND_LABELS: Record<string, string> = { official: 'Officiel', frien
 export const fr = (n: number | null | undefined, d = 2) => (n == null || !Number.isFinite(n) ? '—' : n.toFixed(d).replace('.', ','));
 export const pct = (n: number | null | undefined) => (n == null ? '—' : Math.round(n * 100) + ' %');
 
-const MISSIONS = [
-  { id: 'shots', label: 'Les tirs des deux équipes', hint: 'La mission principale.' },
-  { id: 'both', label: 'Les tirs et le territoire', hint: 'Pour un observateur à l’aise.' },
-  { id: 'territory', label: 'Le territoire seulement', hint: 'Idéal pour un deuxième parent.' },
-];
 /** Création puis partage d'un lien d'observation. */
 export function ObserverInvite({ matchId, team, onClose, onDone }: { matchId: string; team: Team; onClose: () => void; onDone?: () => void }) {
   const [link, setLink] = useState<{ url: string; mission: string } | null>(null), [error, setError] = useState(''), [state, setState] = useState('');
@@ -29,15 +24,14 @@ export function ObserverInvite({ matchId, team, onClose, onDone }: { matchId: st
     } catch (e: any) { setError(e.message); }
   };
   const auto = useRef(false);
-  useEffect(() => { if (!team.modules.territory && !auto.current) { auto.current = true; create('shots'); } }, []); // eslint-disable-line
-  if (!link && !team.modules.territory && !error) return <Sheet onClose={onClose} title="Inviter un observateur"><Spinner /></Sheet>;
+  // Un seul lien par défaut : les tirs, et le camp du ballon si le module est actif. Aucun choix à faire.
+  useEffect(() => { if (!auto.current) { auto.current = true; create(team.modules.territory ? 'both' : 'shots'); } }, []); // eslint-disable-line
+  if (!link && !error) return <Sheet onClose={onClose} title="Inviter un observateur"><Spinner /></Sheet>;
   const text = link?.mission === 'territory'
     ? 'Salut ! Tu peux nous aider à analyser le match d’aujourd’hui ? ⚽\nIl suffit d’indiquer dans quel camp se déroule le jeu, depuis ton téléphone. C’est très simple, aucune application à installer.\nVoici ton accès :'
-    : 'Salut ! Tu peux nous aider à analyser le match d’aujourd’hui ? ⚽\nIl suffit de noter les tirs des deux équipes depuis ton téléphone. C’est très simple, aucune application à installer.\nVoici ton accès :';
+    : 'Salut ! Tu peux nous aider à analyser le match d’aujourd’hui ? ⚽\nIl suffit de toucher l’écran de ton téléphone quand il y a un tir. C’est très simple, aucune application à installer.\nVoici ton accès :';
   return <Sheet onClose={onClose} title="Inviter un observateur">
     {error && <ErrorBox>{error}</ErrorBox>}
-    {!link && <div className="space-y-2 pb-3"><p className="text-mute">Que doit relever cette personne ?</p>
-      {MISSIONS.map((m) => <Card key={m.id} onClick={() => create(m.id)}><div className="font-bold">{m.label}</div><div className="text-sm text-mute">{m.hint}</div></Card>)}</div>}
     {link && <div className="space-y-3 pb-3">
       <p className="whitespace-pre-line rounded-xl bg-card2 p-3 text-sm">{text}</p>
       <input readOnly className="field text-sm" value={link.url} aria-label="Lien d’observation" onFocus={(e) => e.target.select()} />
@@ -45,6 +39,7 @@ export function ObserverInvite({ matchId, team, onClose, onDone }: { matchId: st
       {state === 'copied' && <p className="text-center text-accent" role="status">Message copié : collez-le dans un SMS ou WhatsApp.</p>}
       {state === 'manual' && <p className="text-center text-mute">Copiez le lien ci-dessus pour l’envoyer.</p>}
       <p className="text-center text-sm text-mute">Lien valable 48 heures, limité à cette rencontre. Vous pouvez le désactiver à tout moment.</p>
+      {team.modules.territory && link.mission !== 'territory' && <button className="w-full py-1 text-sm text-mute underline" onClick={() => { setState(''); create('territory'); }}>Un deuxième parent ? Lien « camp du ballon seulement »</button>}
     </div>}
   </Sheet>;
 }

@@ -75,3 +75,14 @@ Chaque choix ci-dessous est le plus simple et le plus réversible compatible ave
 - **Podcast** : composant prêt, invisible tant que `PODCAST` vaut `null` dans `shared/offer.ts`.
 - **Identité visuelle** : nouvelle palette appliquée à toute l'application ; titres en Barlow Condensed (police libre, embarquée, aucune requête extérieure).
 - **Indicateurs individuels** : non proposés (MANAGy n'enregistre aucun joueur) ; ils ne figurent donc pas dans les captures.
+
+## Saisie du parent, version du 7 décembre 2026 (validée sur simulation par le propriétaire)
+- **Orientation fixe** : le camp de l'équipe du parent est toujours en bas, son équipe attaque toujours vers le haut. Plus d'inversion à la mi-temps ; le bouton « attaquent dans l'autre sens » disparaît.
+- **Camp du ballon dans le terrain** : un toucher sur une moitié l'allume (événement de territoire) ; un toucher dans la moitié allumée signale un tir à cet endroit. L'équipe qui tire est déduite du camp : en haut, la nôtre ; en bas, l'adversaire. Un second toucher à moins de 450 ms du changement de camp est ignoré.
+- **Arrêt de jeu** : éteint la surbrillance (état « pause ») ; à la reprise comme au début de chaque période, on redemande le camp du ballon.
+- **Tir en deux temps** : le toucher ouvre une fenêtre avec une vue agrandie centrée sur l'endroit touché ; un toucher dans cette vue précise le point, sans être obligatoire. Dessous : coup de pied arrêté facultatif (corner, coup franc, penalty), puis le résultat en mots simples. Un tir ordinaire reste à deux gestes.
+- « Coup franc » est enregistré comme coup franc direct ; « Penalty » place le tir au point de penalty. La liste complète des origines reste disponible pour le coach et dans la correction après match ; la barre d'origine qui suivait chaque tir est supprimée.
+- **Suivi du camp actif par défaut** (module « Occupation territoriale ») : le lien d'observation relève tirs et camp, sans choix de mission. Le coach peut couper le module : le parent retrouve alors un terrain où chaque toucher est un tir. Un lien « camp du ballon seulement » reste proposé pour un deuxième parent.
+- Tir depuis son propre camp, ou sans position : dans le menu « ⋯ ».
+- Terrain dessiné aux proportions réelles (68 × 105), coins arrondis ; panneaux et boutons en pilules avec une lueur discrète. Le mode plein soleil garde un contraste maximal.
+- Correctif associé : les tailles de texte des boutons étaient écrasées dans toute l'application par une règle CSS hors couche ; elle est désormais dans la couche de base.

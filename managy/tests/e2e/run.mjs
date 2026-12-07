@@ -32,12 +32,12 @@ const call = async (ctx, method, path, data) => {
 };
 /** Touche le terrain de l'observateur en coordonnées normalisées (0..1). */
 const tapPitch = async (page, px, py) => {
-  const pt = await page.evaluate(([x, y]) => { const s = document.querySelector('[data-testid=pitch]'), p = new DOMPoint(x * 340, y * 480).matrixTransform(s.getScreenCTM()); return [p.x, p.y]; }, [px, py]);
+  const pt = await page.evaluate(([x, y]) => { const s = document.querySelector('[data-testid=pitch]'), p = new DOMPoint(x * 340, y * 525).matrixTransform(s.getScreenCTM()); return [p.x, p.y]; }, [px, py]);
   await page.touchscreen.tap(pt[0], pt[1]);
 };
 const shoot = async (page, px, py, outcome) => { await tapPitch(page, px, py); await page.getByRole('button', { name: outcome, exact: true }).click(); };
 const synced = (page) => page.getByTestId('sync').filter({ hasText: 'Enregistré' }).waitFor({ timeout: 15000 });
-const endPeriod = async (page, label) => { await page.getByRole('button', { name: label }).click(); await page.getByRole('button', { name: 'Touchez encore pour confirmer' }).click(); };
+const endPeriod = async (page, label) => { await page.getByRole('button', { name: label }).click(); await page.getByRole('button', { name: 'Confirmer ?' }).click(); };
 
 try {
   // ---------- 1. Installation ----------
@@ -112,7 +112,9 @@ try {
   ok(await cp.getByText('Votre premier match est prêt à être analysé.').isVisible(), 'accueil : bienvenue, premier match prêt');
   const me1 = (await call(coach, 'GET', '/api/me')).body, team1 = me1.teams[0].id;
   eq([me1.access.state, me1.access.trialCount, me1.access.sponsored, me1.access.sponsor, me1.access.canSponsor], ['trial', 0, true, 'Admin', false], 'expérimentation ouverte, parrainage attribué par le serveur');
-  eq(me1.teams[0].modules.territory, false, 'module territoire désactivé par défaut');
+  eq(me1.teams[0].modules.territory, true, 'suivi du camp du ballon actif par défaut');
+  await call(coach, 'PATCH', '/api/teams/' + team1, { modules: { territory: false } }); // d'abord le mode « tirs seulement », module coupé par le coach
+  await cp.reload(); await cp.getByTestId('welcome').waitFor();
   const ex = (await call(coach, 'GET', `/api/teams/${team1}/matches`)).body.matches;
   ok(ex.length === 1 && ex[0].demo === true && ex[0].score.join('-') === '0-1', 'match d’exemple offert, marqué comme tel');
 
@@ -138,10 +140,10 @@ try {
   await pp.screenshot({ path: join(shots, 'observateur-terrain.png') });
   await tapPitch(pp, 0.5, 0.04);                                  // haut du terrain, dans l'axe : notre équipe, très près
   await pp.getByRole('heading', { name: 'Tir de ASPTT U14' }).waitFor(); await pp.screenshot({ path: join(shots, 'observateur-resultat.png') });
-  await pp.getByRole('button', { name: /But/ }).first().click();
+  ok(await pp.getByTestId('zoom').isVisible(), 'vue agrandie ouverte pour préciser l’endroit');
+  await pp.getByRole('button', { name: 'Corner' }).click();   // coup de pied arrêté, facultatif
+  await pp.getByRole('button', { name: 'But !' }).click();
   eq(await pp.getByTestId('score').innerText(), '1 — 0', 'score après le premier but');
-  ok(await pp.getByTestId('origin-bar').isVisible(), 'origine proposée, sans blocage');
-  await pp.getByRole('button', { name: 'Corner' }).click();
   await synced(pp);
   ok(!(await pp.locator('dialog, [role=alertdialog]').count()), 'aucun dialogue de confirmation pour une saisie ordinaire');
   let det = (await call(coach, 'GET', '/api/matches/' + matchId)).body;
@@ -155,9 +157,9 @@ try {
   await pp.waitForTimeout(1500); // le service worker met la page en cache
   // Coupure réseau : mode hors ligne du navigateur, et blocage de l'API (les requêtes relayées par le service worker échappent au premier).
   await parent.setOffline(true); await parent.route('**/api/**', (r) => r.abort());
-  await shoot(pp, 0.52, 0.12, 'Arrêté');   // nous, surface angle favorable
-  await shoot(pp, 0.5, 0.75, 'Non cadré'); // adversaire, hors surface
-  await shoot(pp, 0.25, 0.9, 'Contré');    // adversaire, surface angle fermé (x miroir 0,75 ; profondeur 0,1)
+  await shoot(pp, 0.52, 0.12, 'Arrêté par le gardien');   // nous, surface angle favorable
+  await shoot(pp, 0.5, 0.75, 'À côté ou au-dessus'); // adversaire, hors surface
+  await shoot(pp, 0.25, 0.9, 'Contré par un joueur');    // adversaire, surface angle fermé (x miroir 0,75 ; profondeur 0,1)
   ok(/3 à envoyer/.test(await pp.getByTestId('sync').innerText()), 'trois tirs en attente d’envoi');
   await pp.reload().catch(() => {});
   await pp.getByTestId('score').waitFor({ timeout: 10000 });
@@ -175,13 +177,13 @@ try {
 
   // ---------- 6. Mi-temps, annulation ----------
   section('Mi-temps : sens d’attaque inversé ; annulation');
-  await endPeriod(pp, 'Fin de la 1re période');
+  await endPeriod(pp, 'Mi-temps');
   await pp.getByRole('button', { name: 'Démarrer la 2e période' }).click();
-  await shoot(pp, 0.5, 0.05, 'Arrêté'); // même endroit de l'écran qu'au premier tir : c'est maintenant l'adversaire
+  await shoot(pp, 0.5, 0.05, 'Arrêté par le gardien'); // même endroit de l'écran qu'au premier tir : c'est toujours notre équipe
   await synced(pp);
   det = (await call(coach, 'GET', '/api/matches/' + matchId)).body;
   const second = det.events.shots.find((s) => s.period === 2);
-  eq([second?.team, second?.zone], ['them', 'close'], 'en 2e période, le même but est attaqué par l’adversaire');
+  eq([second?.team, second?.zone], ['us', 'close'], 'après la mi-temps, rien ne change de côté à l’écran : notre équipe attaque toujours vers le haut');
   await pp.getByRole('button', { name: 'Annuler le dernier tir' }).click(); await synced(pp);
   eq((await call(coach, 'GET', '/api/matches/' + matchId)).body.events.shots.length, 4, 'annulation immédiate du dernier tir');
   await pp.getByRole('button', { name: 'Mode plein soleil' }).click();
@@ -189,7 +191,7 @@ try {
   eq(sun, ['rgb(255, 255, 255)', 'rgb(0, 0, 0)'], 'mode extérieur : noir sur blanc (contraste 21:1)');
   await pp.screenshot({ path: join(shots, 'observateur-soleil.png') });
   await pp.getByRole('button', { name: 'Mode plein soleil' }).click();
-  await endPeriod(pp, 'Terminer le match');
+  await endPeriod(pp, 'Fin du match');
   await pp.getByText('Merci !').waitFor(); await synced(pp);
   await pp.getByRole('button', { name: /ASPTT U14.*Arrêté/ }).click(); // compléter après le match
   await pp.getByRole('button', { name: 'Montant', exact: true }).click(); await pp.getByRole('button', { name: 'Terminé' }).click(); await synced(pp);
@@ -284,10 +286,47 @@ try {
     ev(6, 'shot', { team: 'us', x: 0.5, y: 0.05, outcome: 'goal', period: 1, clientTs: t0 + 5 })] });
   eq([tr.body.acked.length, tr.body.rejected], [5, ['evt-terr-6']], 'lien « territoire » : les tirs sont refusés');
   eq((await call(coach, 'GET', '/api/matches/' + tm)).body.stats.territory, { own: 180, opp: 420, pause: 300, pctOpp: 0.7 }, '70 % du temps renseigné dans le camp adverse ; l’arrêt n’est attribué à personne');
-  const tpage = await parent.newPage(); await tpage.goto('/o/' + tl.token); await tpage.getByRole('button', { name: 'Démarrer la 2e période' }).click();
-  await tpage.getByRole('button', { name: 'Dans le camp adverse' }).click();
-  ok(await tpage.getByRole('button', { name: 'Dans le camp adverse', pressed: true }).isVisible() && !(await tpage.getByTestId('pitch').count()), 'écran « territoire seul » : deux grandes zones, pas de terrain');
+const tpage = await parent.newPage(); await tpage.goto('/o/' + tl.token); await tpage.getByRole('button', { name: 'Démarrer la 2e période' }).click();
+  await tapPitch(tpage, 0.5, 0.2); await tpage.locator('[data-half=opp][data-lit="1"]').waitFor();
+  await tpage.waitForTimeout(600); await tapPitch(tpage, 0.5, 0.2); await tpage.waitForTimeout(300);
+  ok(!(await tpage.getByTestId('shot-sheet').count()) && !(await tpage.getByRole('button', { name: 'Annuler le dernier tir' }).count()), 'lien « camp du ballon seulement » : la moitié s’allume, aucun tir possible');
   await tpage.screenshot({ path: join(shots, 'observateur-territoire.png') }); await tpage.close();
+
+  // ---------- 12 bis. Saisie complète : camp du ballon, vue agrandie, coups de pied arrêtés ----------
+  section('Saisie du parent : camp du ballon puis tir');
+  const bm = (await call(coach, 'POST', `/api/teams/${team1}/matches`, { opponent: 'Muret' })).body.id;
+  await cp.goto('/matchs/' + bm); await cp.getByRole('button', { name: 'Inviter un observateur' }).click();
+  const bl = (await cp.getByLabel('Lien d’observation').inputValue()).split('/').pop();
+  eq((await call(anon, 'GET', '/api/observe/' + bl)).body.mission, 'both', 'un seul lien, sans choix à faire : tirs et camp du ballon');
+  await cp.getByRole('button', { name: 'Fermer' }).click();
+  const bp = await parent.newPage(); await bp.goto('/o/' + bl); await bp.getByRole('button', { name: 'Démarrer le match' }).click();
+  eq(await bp.getByTestId('hint').innerText(), 'Où est le ballon ? Touchez son camp.', 'au coup d’envoi : une seule consigne');
+  await tapPitch(bp, 0.5, 0.25); await bp.locator('[data-half=opp][data-lit="1"]').waitFor();
+  ok(!(await bp.getByTestId('shot-sheet').count()) && !(await bp.getByTestId('hint').count()), 'premier toucher : le camp s’allume, sans créer de tir');
+  await bp.waitForTimeout(600); await tapPitch(bp, 0.6, 0.2);                       // second toucher, dans le camp allumé : un tir
+  await bp.getByRole('heading', { name: 'Tir de ASPTT U14' }).waitFor();
+  await bp.waitForTimeout(400); // fin de l'ouverture de la fenêtre
+  const zb = await bp.getByTestId('zoom').boundingBox();
+  await bp.touchscreen.tap(zb.x + zb.width * 0.2, zb.y + zb.height * 0.5);          // précision dans la vue agrandie
+  await bp.screenshot({ path: join(shots, 'observateur-zoom.png') });
+  await bp.getByRole('button', { name: 'Coup franc' }).click(); await bp.getByRole('button', { name: 'But !' }).click();
+  eq(await bp.getByTestId('score').innerText(), '1 — 0', 'tir en haut de l’écran : but pour notre équipe');
+  await bp.screenshot({ path: join(shots, 'observateur-camp.png') });
+  await tapPitch(bp, 0.5, 0.8); await bp.locator('[data-half=own][data-lit="1"]').waitFor();
+  await bp.waitForTimeout(600); await tapPitch(bp, 0.3, 0.7);
+  await bp.getByRole('heading', { name: 'Tir de Muret' }).waitFor();
+  await bp.getByRole('button', { name: 'Penalty' }).click(); await bp.getByRole('button', { name: 'Arrêté par le gardien' }).click();
+  await bp.getByRole('button', { name: 'Arrêt de jeu' }).click();
+  eq(await bp.getByTestId('hint').innerText(), 'Jeu arrêté. À la reprise, touchez le camp du ballon.', 'arrêt de jeu : plus aucun camp allumé');
+  ok(!(await bp.locator('[data-lit="1"]').count()), 'surbrillance éteinte pendant l’arrêt de jeu');
+  await synced(bp);
+  const bd = (await call(coach, 'GET', '/api/matches/' + bm)).body, bs = bd.events.shots;
+  eq(bs.map((x) => [x.team, x.origin, x.zone, x.outcome]), [['us', 'fk_direct', bs[0].zone, 'goal'], ['them', 'penalty', 'penalty', 'saved']], 'tirs reçus : équipe déduite du camp, coup franc et penalty enregistrés');
+  ok(Math.abs(bs[0].x - 0.6) > 0.02 && bs[0].y < 0.5, 'l’endroit précisé dans la vue agrandie est celui retenu');
+  eq(bd.events.territory.map((t) => t.state), ['opp', 'own', 'pause'], 'changements de camp et arrêt de jeu enregistrés');
+  await endPeriod(bp, 'Mi-temps'); await bp.getByRole('button', { name: 'Démarrer la 2e période' }).click();
+  ok(await bp.getByTestId('hint').isVisible() && !(await bp.locator('[data-lit="1"]').count()), 'à la reprise, on redemande le camp du ballon');
+  await bp.close();
 
   // ---------- 13. Changement de modèle xG ----------
   const demo = await call(admin, 'POST', '/api/admin/demo'); // créée avec le modèle initial
