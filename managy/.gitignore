@@ -4,3 +4,4 @@ dist/
 .dev.vars
 tests/e2e/.state/
 tests/e2e/shots/
+propositions/

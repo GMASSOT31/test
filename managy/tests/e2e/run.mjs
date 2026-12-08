@@ -25,7 +25,7 @@ process.on('exit', stop);
 for (let i = 0; i < 60; i++) { try { if ((await fetch(BASE + '/api/setup/status')).ok) break; } catch { /* pas encore prêt */ } await new Promise((r) => setTimeout(r, 500)); }
 
 const browser = await pw.chromium.launch();
-const phone = { viewport: { width: 390, height: 780 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true, baseURL: BASE };
+const phone = { viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, baseURL: BASE };
 const call = async (ctx, method, path, data) => {
   const r = await ctx.request.fetch(BASE + path, { method, data: data ?? (method === 'GET' ? undefined : {}), headers: method === 'GET' ? {} : { 'content-type': 'application/json' } });
   return { status: r.status(), body: await r.json().catch(() => ({})) };

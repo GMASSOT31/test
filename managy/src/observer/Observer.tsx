@@ -11,6 +11,20 @@ const OUT: Outcome[] = ['saved', 'off', 'blocked', 'post'];
 /** Mots simples pour un parent qui ne connaît pas le football. */
 const PLAIN: Record<string, string> = { saved: 'Arrêté par le gardien', off: 'À côté ou au-dessus', blocked: 'Contré par un joueur', post: 'Poteau ou barre', unknown: 'Je n’ai pas bien vu' };
 const SET_PIECES: { id: Origin; label: string }[] = [{ id: 'corner', label: 'Corner' }, { id: 'fk_direct', label: 'Coup franc' }, { id: 'penalty', label: 'Penalty' }];
+/** Pictogrammes au trait : un dessin par choix, pour décider d'un coup d'œil. Décoratifs : le libellé reste le nom du bouton. */
+const ICONS: Record<string, React.ReactNode> = {
+  goal: <><path d="M3 19V6h18v13" /><path d="M3 10.500h18M3 15h18M8 6v13M12 6v13M16 6v13" strokeWidth="1" opacity="0.5" /><circle cx="12" cy="14.500" r="3.200" fill="currentColor" stroke="none" /></>,
+  saved: <path d="M7 12.500V6.500a1.500 1.500 0 0 1 3 0V11m0-1V5a1.500 1.500 0 0 1 3 0v6m0-.500V6a1.500 1.500 0 0 1 3 0v7.500l1.300-2a1.400 1.400 0 0 1 2.400 1.500l-2.300 4.200c-1 2-2.600 3.300-5.400 3.300-3.200 0-5-2-5-5z" />,
+  off: <><path d="M3 20.500V11h11v9.500" /><circle cx="18.500" cy="5.500" r="2.800" fill="currentColor" stroke="none" /><path d="M14.200 9.800l1.600-1.600" strokeDasharray="1.500 1.500" /></>,
+  blocked: <><circle cx="15.500" cy="5" r="2.200" /><path d="M15.500 8v7m0 0l-2.500 5.500m2.500-5.500l2.500 5.500M11.500 11h8" /><circle cx="5" cy="12.500" r="2.600" fill="currentColor" stroke="none" /><path d="M8.800 12.500h1.400" /></>,
+  post: <><path d="M6 21V7h15" strokeWidth="2.600" /><circle cx="6" cy="7" r="3.200" fill="currentColor" stroke="none" /><path d="M2 2.500l1.200 1.200M6 1v1.600M10 2.500L8.800 3.700" /></>,
+  unknown: <><path d="M3 3l18 18" /><path d="M10.600 6.100A9.600 9.600 0 0 1 12 6c6 0 9.500 6 9.500 6a16 16 0 0 1-2.500 3.200M6.400 7.700C4 9.400 2.500 12 2.500 12s3.500 6 9.500 6c1.300 0 2.500-.3 3.500-.7M9.900 10a3 3 0 0 0 4.100 4.100" /></>,
+  corner: <><path d="M6 21V3.500" /><path d="M6 4l10 3-10 3z" fill="currentColor" /><path d="M3 21h17M12 21a6 6 0 0 0-6-6" /></>,
+  fk_direct: <><circle cx="7.500" cy="5.500" r="1.700" /><circle cx="12" cy="5.500" r="1.700" /><circle cx="16.500" cy="5.500" r="1.700" /><path d="M7.500 8.500v6.500M12 8.500v6.500M16.500 8.500v6.500" strokeWidth="2.800" /><circle cx="12" cy="20" r="2.200" fill="currentColor" stroke="none" /></>,
+  penalty: <><path d="M4 11.500V4h16v7.500" /><circle cx="12" cy="18" r="2.800" fill="currentColor" stroke="none" /><path d="M12 14v-2.500" strokeDasharray="1.200 1.400" /></>,
+  none: <path d="M6 6l12 12M18 6L6 18" />,
+};
+const Ico = ({ name, className }: { name: string; className?: string }) => <svg viewBox="0 0 24 24" className={cx('shrink-0', className ?? 'h-6 w-6')} fill="none" stroke="currentColor" strokeWidth="1.800" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{ICONS[name]}</svg>;
 interface Pending { team: Side; px: number | null; py: number | null; cx: number; cy: number; origin: Origin | null }
 
 /** Tracé du terrain, commun à la vue principale et à la vue agrandie. */
@@ -216,7 +230,7 @@ export default function Observer({ token }: { token: string }) {
     {pending && <Sheet onClose={() => setPending(null)}>
       <div className="space-y-2.5 pb-2" data-testid="shot-sheet">
         <div className="flex items-center justify-between gap-2"><h2 className="display text-2xl">Tir de {name(pending.team)}</h2>
-          <button onClick={() => setPending(null)} className="neo min-h-11 shrink-0 rounded-full px-4 text-sm font-semibold">Ce n’était pas un tir</button></div>
+          <button onClick={() => setPending(null)} className="neo flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold"><Ico name="none" className="h-4 w-4" />Ce n’était pas un tir</button></div>
         {pending.px != null && <>
           <p className="text-sm text-mute">Vue agrandie : touchez l’endroit exact du tir, si besoin.</p>
           <svg ref={zoom} viewBox={`${zx} ${zy} ${ZW} ${ZH}`} preserveAspectRatio="xMidYMid slice" onClick={refine} className="h-52 w-full touch-none select-none rounded-3xl border-2 border-accent" role="img" aria-label="Vue agrandie du terrain" data-testid="zoom">
@@ -226,11 +240,11 @@ export default function Observer({ token }: { token: string }) {
           </svg></>}
         <div><p className="mb-1.5 text-sm text-mute">Coup de pied arrêté ? <span className="opacity-80">(facultatif)</span></p>
           <div className="flex gap-2">{SET_PIECES.map((k) => <button key={k.id} onClick={() => setPiece(k.id)} aria-pressed={pending.origin === k.id}
-            className={cx('min-h-12 min-w-0 flex-1 rounded-full border-2 font-bold', pending.origin === k.id ? 'border-accent bg-accent text-onaccent' : 'border-line bg-card2')}>{k.label}</button>)}</div></div>
+            className={cx('flex min-h-12 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border-2 px-1 text-sm font-bold', pending.origin === k.id ? 'border-accent bg-accent text-onaccent' : 'border-line bg-card2')}><Ico name={k.id} className={cx('h-5 w-5', pending.origin !== k.id && 'text-accent')} />{k.label}</button>)}</div></div>
         <p className="pt-0.5 text-sm text-mute">Que s’est-il passé ?</p>
-        <button onClick={() => record('goal')} className="display glow min-h-16 w-full rounded-full bg-accent text-4xl text-onaccent active:scale-[0.98]">But !</button>
-        <div className="grid grid-cols-2 gap-2">{OUT.map((o) => <button key={o} onClick={() => record(o)} className="min-h-14 rounded-3xl border-2 border-line bg-card2 px-2 font-bold leading-tight">{PLAIN[o]}</button>)}</div>
-        <button onClick={() => record('unknown')} className="min-h-11 w-full rounded-full border border-line font-semibold text-mute">{PLAIN.unknown}</button>
+        <button onClick={() => record('goal')} className="display glow flex min-h-16 w-full items-center justify-center gap-3 rounded-full bg-accent text-4xl text-onaccent active:scale-[0.98]"><Ico name="goal" className="h-9 w-9" />But !</button>
+        <div className="grid grid-cols-2 gap-2">{OUT.map((o) => <button key={o} onClick={() => record(o)} className="flex min-h-14 items-center gap-2 rounded-3xl border-2 border-line bg-card2 px-3 text-left font-bold leading-tight"><Ico name={o} className="h-7 w-7 text-accent" /><span className="min-w-0 flex-1">{PLAIN[o]}</span></button>)}</div>
+        <button onClick={() => record('unknown')} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-line font-semibold text-mute"><Ico name="unknown" className="h-5 w-5" />{PLAIN.unknown}</button>
       </div>
     </Sheet>}
 
