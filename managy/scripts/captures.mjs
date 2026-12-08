@@ -39,7 +39,7 @@ try {
   await page.getByTestId('xp-report').waitFor();
   await page.getByTestId('xp-report').evaluate((el) => scrollTo(0, el.getBoundingClientRect().top + scrollY - 150)); await snap(page, 'managy-xp-analysis');
   await page.getByText('Si ce match était rejoué 100 fois').evaluate((el) => scrollTo(0, el.getBoundingClientRect().top + scrollY - 90)); await snap(page, 'managy-simulation');
-  await page.goto('/analyse'); await page.locator('.recharts-line').first().waitFor();
+  await page.goto('/analyse/auto'); await page.locator('.recharts-line').first().waitFor();
   await page.getByText('Évolution de l’équipe').evaluate((el) => scrollTo(0, el.getBoundingClientRect().top + scrollY - 420)); await snap(page, 'managy-progression');
   await page.getByText('Carte des occasions').evaluate((el) => scrollTo(0, el.getBoundingClientRect().top + scrollY - 110)); await snap(page, 'managy-shotmap');
   // Saisie en direct : quelques tirs sur le match à venir, depuis un lien d'observation

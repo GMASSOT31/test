@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useState } from 'react';
 import { api } from '../api';
 import { Btn, ErrorBox, Spinner, cx } from '../ui';
 import Home from './Home';
+import { AnalyseHub, CoachReviews, ReviewQuiz } from './Review';
 import { MatchDetail, Matches } from './Matches';
 import Settings from './Settings';
 import Trainings from './Trainings';
@@ -45,7 +46,10 @@ export default function CoachApp({ path, go }: { path: string; go: Go }) {
   if (seg[0] === 'matchs' && seg[1]) page = <MatchDetail key={seg[1]} id={seg[1]} team={team} go={go} />;
   else if (seg[0] === 'matchs') page = <Matches team={team} go={go} />;
   else if (seg[0] === 'seances') page = <Trainings team={team} go={go} />;
-  else if (seg[0] === 'analyse') page = <Suspense fallback={<Spinner />}><Analysis team={team} go={go} /></Suspense>;
+  else if (seg[0] === 'analyse' && seg[1] === 'auto') page = <Suspense fallback={<Spinner />}><Analysis team={team} go={go} /></Suspense>;
+  else if (seg[0] === 'analyse' && seg[1] === 'coach' && seg[2]) page = <ReviewQuiz key={seg[2]} id={seg[2]} team={team} go={go} />;
+  else if (seg[0] === 'analyse' && seg[1] === 'coach') page = <CoachReviews team={team} go={go} />;
+  else if (seg[0] === 'analyse') page = <AnalyseHub go={go} />;
   else if (seg[0] === 'reglages') page = <Settings session={s} team={team} go={go} reload={reload} pick={pick} />;
   else page = <Home team={team} go={go} access={s.access} reload={reload} />;
   const hub = !seg[0]; // à l’accueil, les trois choix tiennent lieu de navigation
@@ -55,7 +59,7 @@ export default function CoachApp({ path, go }: { path: string; go: Go }) {
         <div className="truncate text-xl font-extrabold leading-tight">{team.name}</div><div className="truncate text-sm text-mute">{team.categoryLabel} · Saison {team.season}{team.is_demo ? ' · Démonstration' : ''}</div></div>
       <button onClick={() => go('/reglages')} aria-label="Réglages et équipes" className="h-11 w-11 shrink-0 rounded-full border border-line font-bold">{s.user.name.slice(0, 1).toUpperCase()}</button>
     </header>
-    <main key={team.id + tab} className="rise px-4 pt-3">{page}</main>
+    <main key={team.id + path} className="rise px-4 pt-3">{page}</main>
     {!hub && <nav className="safe-b fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/95 backdrop-blur" aria-label="Navigation principale">
       <div className="mx-auto flex max-w-lg">{TABS.map((t) => { const on = t.to === tab || (t.to === '/' && !TABS.some((x) => x.to === tab)); return <button key={t.to} onClick={() => go(t.to)} aria-current={on ? 'page' : undefined}
         className={cx('flex min-h-14 flex-1 flex-col items-center justify-center pt-1.5 text-xs font-semibold', on ? 'text-accent' : 'text-mute')}><svg viewBox="0 0 24 24" className="mb-0.5 h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={t.icon} /></svg>{t.label}</button>; })}</div>

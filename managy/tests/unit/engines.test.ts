@@ -196,3 +196,20 @@ describe('offre et questionnaire', () => {
     expect(personalize({ priority: 'defense' }).priority).toMatch(/solidité défensive/); expect(personalize({}).priority).toBeNull();
   });
 });
+
+import { OBSERVATIONS, POSITIONS, cleanReview, positionDrill, positionWork } from '../../shared/positions';
+describe('appréciation du coach par poste', () => {
+  it('chaque point à travailler a son atelier complet, chaque poste a des questions dans les deux sens', () => {
+    for (const o of OBSERVATIONS.filter((x) => x.tone === 'minus')) { const dr = positionDrill(o.id); expect(dr, o.id).toBeTruthy(); for (const k of ['objective', 'organisation', 'instruction', 'success', 'variant'] as const) expect(dr![k].length).toBeGreaterThan(5); }
+    for (const p of POSITIONS) { expect(OBSERVATIONS.filter((o) => o.pos === p.id && o.tone === 'minus').length).toBeGreaterThanOrEqual(4); expect(OBSERVATIONS.filter((o) => o.pos === p.id && o.tone === 'plus').length).toBeGreaterThanOrEqual(2); }
+  });
+  it('n’accepte que des observations connues, rangées au bon poste', () => {
+    expect(cleanReview({ gk: ['gk_relance_axe', 'att_finition', 'inconnu', 'gk_relance_axe'], zz: ['x'], dc: 'non' })).toEqual({ gk: ['gk_relance_axe'] });
+  });
+  it('classe les points à travailler par fréquence et sépare les points d’appui', () => {
+    const w = positionWork([{ gk: ['gk_relance_axe', 'gk_arrets'] }, { gk: ['gk_relance_axe', 'gk_pied'], att: [] }, { att: ['att_finition_ok'] }]);
+    expect(w.map((x) => x.pos)).toEqual(['gk', 'att']);
+    expect(w[0].work.map((x) => [x.obs, x.count])).toEqual([['gk_relance_axe', 2], ['gk_pied', 1]]); expect(w[0].strengths).toEqual([{ label: 'Décisif sur sa ligne', count: 1 }]);
+    expect(w[1].work).toEqual([]);
+  });
+});

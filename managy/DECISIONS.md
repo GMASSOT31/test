@@ -95,3 +95,12 @@ Chaque choix ci-dessous est le plus simple et le plus réversible compatible ave
 - Restent affichés à l'accueil quand ils s'appliquent : le compteur d'expérimentation, le bilan de fin d'essai et les messages de parrainage.
 - Dans « Analyser », vue « Dernier match » : un lien mène au rapport complet de la rencontre.
 - **Pictogrammes** (8 décembre 2026, validés par le propriétaire) : chaque choix de la fenêtre de tir porte un petit dessin au trait à gauche de son libellé ; les boutons ne grossissent pas. Consigne de la vue agrandie : « touchez l'endroit exact du DÉPART du tir ».
+
+## « Analyser » en deux tuiles et appréciation du coach par poste (8 décembre 2026, demande du propriétaire)
+- **Deux tuiles** à l'entrée de « Analyser » : « Analyse automatique » (l'analyse existante : points attendus, occasions, territoire) et « Affinée par le coach ».
+- **Libellé** : la première tuile dit « l'algorithme MANAGy seul », et non « IA ». Le moteur est un ensemble de règles déterministes ; l'appeler intelligence artificielle serait inexact vis-à-vis des entraîneurs. À changer si le propriétaire le souhaite, en connaissance de cause.
+- **Appréciation par rencontre** : le coach coche les postes sur lesquels il a une observation (gardien, défense centrale, latéraux, milieux, ailiers, attaquants), puis répond pour chacun à des questions fermées, « ce qui a péché » et « ce qui a été bon ». 43 observations au total. Modifiable ensuite. Enregistrée sur la rencontre (`matches.review`), partagée entre les coachs de l'équipe, incluse dans l'export.
+- **On parle du poste, pas d'un enfant** : aucun nom, aucune note individuelle.
+- **Ateliers par poste dans « Planifier »** : chaque point à travailler a un atelier ciblé (28 fiches dans `shared/positions.ts`). La liste s'appuie sur les cinq dernières rencontres appréciées ; un point relevé sur plusieurs matchs remonte en tête et affiche son nombre de matchs. Les points d'appui sont rappelés sous chaque poste.
+- L'appréciation ne modifie pas l'analyse automatique : les deux lectures restent distinctes. Les croiser (par exemple relier « relance dans l'axe » aux occasions concédées) est une suite possible.
+- Le match d'exemple n'est pas proposé à l'appréciation.

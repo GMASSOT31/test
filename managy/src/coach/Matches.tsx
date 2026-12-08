@@ -142,6 +142,7 @@ export function MatchDetail({ id, team, go }: { id: string; team: Team; go: Go }
         </Card>
         <Card><div className="eyebrow mb-2">Carte des occasions</div><ShotMap shots={data.events.shots.filter((x) => !x.shootout)} /></Card>
         {data.diagnosis && <DiagnosisCard d={data.diagnosis} team={team} onAxis={axis} />}
+        {!m.demo && <Btn kind="soft" className="w-full" onClick={() => go('/analyse/coach/' + id)}>Ajouter mon regard, poste par poste</Btn>}
         {team.modules.report && <Btn kind="soft" className="w-full" onClick={report}>Partager le bilan du match</Btn>}
       </>)}
 

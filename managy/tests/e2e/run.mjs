@@ -267,12 +267,14 @@ try {
   await cp.goto('/'); await cp.getByTestId('home').waitFor();
   eq([await cp.locator('[data-testid=home] button').count(), await cp.locator('[data-choice]').allInnerTexts().then((t) => t.map((x) => x.split('\n')[0]))], [3, ['OBSERVER', 'ANALYSER', 'PLANIFIER']], 'accueil : trois choix, rien d’autre');
   ok(!(await cp.getByRole('navigation').count()) && !/xG|Territoire|Priorité/.test(await cp.getByTestId('home').innerText()), 'accueil sans chiffres ni barre de navigation');
-  await cp.locator('[data-choice=analyse]').click(); await cp.getByText('Analyse de l’équipe').waitFor();
+  await cp.locator('[data-choice=analyse]').click(); await cp.getByTestId('analyse-hub').waitFor();
+  eq(await cp.locator('[data-testid=analyse-hub] [data-choice]').allInnerTexts().then((t) => t.map((x) => x.split('\n')[0])), ['ANALYSE AUTOMATIQUE', 'AFFINÉE PAR LE COACH'], 'Analyser : deux tuiles');
+  await cp.locator('[data-choice=auto]').click(); await cp.getByText('Analyse de l’équipe').waitFor();
   eq(await cp.getByRole('navigation').getByRole('button').allInnerTexts(), ['Accueil', 'Observer', 'Analyser', 'Planifier'], 'navigation alignée sur les trois choix');
   await cp.getByRole('navigation').getByRole('button', { name: 'Accueil' }).click(); await cp.locator('[data-choice=plan]').click(); await cp.getByText('Enregistrer une séance').waitFor();
   await cp.goto('/'); await cp.locator('[data-choice=observe]').click(); await cp.getByRole('heading', { name: 'Nouveau match' }).waitFor(); ok(true, 'Observer ouvre directement la création du match');
   await cp.getByRole('button', { name: 'Fermer' }).click();
-  await cp.goto('/analyse'); await cp.getByText('Analyse de l’équipe').waitFor();
+  await cp.goto('/analyse/auto'); await cp.getByText('Analyse de l’équipe').waitFor();
   ok(!(await cp.getByText('Objectifs de progression').count()), 'pas d’objectifs dans l’analyse');
   await call(admin, 'PUT', '/api/admin/modules', { trainings: false });
   await cp.goto('/seances'); await cp.getByText('n’est pas activé pour cette équipe').waitFor(); ok(true, 'coupure globale par l’administrateur respectée');
@@ -361,7 +363,7 @@ const tpage = await parent.newPage(); await tpage.goto('/o/' + tl.token); await 
 
   // ---------- 14. Séances, axes, cahier ----------
   section('Séances, axes de travail et cahier');
-  await cp.goto('/analyse'); await cp.getByText('Analyse de l’équipe').waitFor();
+  await cp.goto('/analyse/auto'); await cp.getByText('Analyse de l’équipe').waitFor();
   await cp.getByRole('button', { name: 'Pourquoi cette recommandation ?' }).click();
   ok(await cp.getByText('à ne pas surinterpréter').isVisible() || await cp.getByText(/rencontres analysées/).isVisible(), 'explication et solidité du diagnostic affichées');
   if (await cp.getByRole('button', { name: 'Retenir cet axe' }).count()) await cp.getByRole('button', { name: 'Retenir cet axe' }).click();
@@ -373,6 +375,34 @@ const tpage = await parent.newPage(); await tpage.goto('/o/' + tl.token); await 
   await cp.getByText('Personne au deuxième poteau.').waitFor();
   eq((await call(co, 'GET', `/api/teams/${team1}/notes`)).body.notes.length, 1, 'note visible par le co-coach');
   ok((await call(other, 'GET', `/api/teams/${team1}/notes`)).status === 403, 'note invisible hors de l’équipe');
+
+  // ---------- 14 ter. Appréciation du coach par poste, ateliers ciblés ----------
+  section('Analyse affinée par le coach : postes, questions fermées, ateliers');
+  eq((await call(coach, 'GET', `/api/teams/${team1}/trainings`)).body.reviewedMatches, 0, 'aucune appréciation au départ');
+  await cp.goto('/seances'); await cp.getByText('Ajoutez votre regard sur un match').waitFor();
+  await cp.goto('/analyse'); await cp.locator('[data-choice=coach]').click(); await cp.getByTestId('reviews').waitFor();
+  ok(!(await cp.getByText('Adversaire (exemple)').count()) && await cp.getByText('À compléter').first().isVisible(), 'liste des rencontres terminées, sans le match d’exemple');
+  await cp.getByRole('button', { name: /Balma/ }).click(); await cp.getByTestId('review-positions').waitFor();
+  ok(await cp.getByRole('button', { name: 'Continuer' }).isDisabled(), 'aucun poste coché : on ne peut pas continuer');
+  await cp.getByRole('button', { name: 'Gardien' }).click(); await cp.getByRole('button', { name: 'Attaquants' }).click();
+  await cp.screenshot({ path: join(shots, 'coach-postes.png') });
+  await cp.getByRole('button', { name: 'Continuer' }).click();
+  await cp.getByRole('heading', { name: 'Gardien' }).waitFor(); ok(await cp.getByText('Poste 1 sur 2').isVisible(), 'seuls les postes cochés sont parcourus');
+  await cp.getByRole('button', { name: 'Relance trop souvent dans l’axe' }).click(); await cp.getByRole('button', { name: 'Décisif sur sa ligne' }).click();
+  await cp.screenshot({ path: join(shots, 'coach-questions.png') });
+  await cp.getByRole('button', { name: 'Poste suivant' }).click(); await cp.getByRole('heading', { name: 'Attaquants' }).waitFor();
+  await cp.getByRole('button', { name: 'Manquent les occasions franches' }).click(); await cp.getByRole('button', { name: 'Peu d’appels en profondeur' }).click();
+  await cp.getByRole('button', { name: 'Valider mon appréciation' }).click(); await cp.getByTestId('review-done').waitFor();
+  ok(await cp.getByText('3 ateliers ciblés vous attendent dans « Planifier ».').isVisible(), 'validation : trois ateliers annoncés');
+  eq((await call(coach, 'GET', '/api/matches/' + matchId)).body.match.review, { gk: ['gk_relance_axe', 'gk_arrets'], att: ['att_finition', 'att_appels'] }, 'appréciation enregistrée par poste');
+  await cp.getByRole('button', { name: 'Voir mes ateliers par poste' }).click(); await cp.getByTestId('position-plan').waitFor();
+  const plan = await cp.getByTestId('position-plan').innerText();
+  ok(/Relancer sur les côtés/.test(plan) && /Face-à-face et reprises/.test(plan) && /Appels dans le dos/.test(plan) && /Points d’appui : Décisif sur sa ligne/.test(plan), 'Planifier : un atelier par point à travailler, et les points d’appui');
+  await cp.screenshot({ path: join(shots, 'coach-ateliers-postes.png'), fullPage: true });
+  await call(coach, 'PATCH', '/api/matches/' + matchId, { review: { gk: ['gk_relance_axe', 'att_finition', 'invente'], zz: ['x'] } });
+  eq((await call(coach, 'GET', '/api/matches/' + matchId)).body.match.review, { gk: ['gk_relance_axe'] }, 'réponses hors questionnaire refusées, appréciation modifiable');
+  ok((await call(other, 'PATCH', '/api/matches/' + matchId, { review: { gk: [] } })).status === 403, 'appréciation réservée aux coachs de l’équipe');
+  eq((await call(co, 'GET', `/api/teams/${team1}/trainings`)).body.positions.map((x) => x.pos), ['gk'], 'le co-coach retrouve les mêmes ateliers par poste');
 
   // ---------- 14 bis. Expérimentation de 5 matchs, adhésion, parrainage ----------
   section('Expérimentation, adhésion et parrainage');
@@ -487,7 +517,7 @@ const tpage = await parent.newPage(); await tpage.goto('/o/' + tl.token); await 
   ok(['emergente', 'persistante'].includes(da.diagnoses.last5.primary.solidity) && da.diagnoses.last.primary.solidity === 'ponctuelle', 'solidité proportionnée : ponctuelle sur un match, tendance sur cinq');
   const pen = da.progress.find((p) => p.axis === 'penetration');
   ok(pen && pen.trend === 'better' && /à confirmer/.test(pen.message), 'boucle de progression : évolution encourageante, sans affirmer de cause');
-  await dp.goto('/analyse'); await dp.getByText('Évolution de l’équipe').waitFor(); await dp.locator('.recharts-line').first().waitFor();
+  await dp.goto('/analyse/auto'); await dp.getByText('Évolution de l’équipe').waitFor(); await dp.locator('.recharts-line').first().waitFor();
   await dp.getByRole('button', { name: 'Voir plus de graphiques' }).click(); await dp.getByText('Origine des occasions').waitFor();
   await dp.screenshot({ path: join(shots, 'coach-analyse.png'), fullPage: true });
   await dp.goto('/seances'); await dp.getByText('Boucle de progression').waitFor(); await dp.screenshot({ path: join(shots, 'coach-seances.png'), fullPage: true });

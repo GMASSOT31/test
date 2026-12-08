@@ -12,6 +12,7 @@ import {
 } from './lib';
 import { seedDemo, seedExample } from './demo';
 import { OFFER, TRACKED, cleanAnswers } from '../shared/offer';
+import { cleanReview, positionWork } from '../shared/positions';
 
 type Ctx = { req: Request; env: Env; url: URL; p: string[]; body: any; user: User | null; ip: string };
 type Handler = (c: Ctx) => Promise<Response | unknown>;
@@ -121,7 +122,8 @@ async function teamInputs(c: Ctx, team: any, scope = 'competitive') {
   const ev = await loadEvents(c.env, 'team_id=?', team.id);
   return { season, matches, ev, inputs: matches.map((m) => toInput(m, ev.get(m.id) ?? EMPTY, team.category)) };
 }
-const brief = (m: any) => ({ demo: !!m.demo, id: m.id, opponent: m.opponent, kind: m.kind, venue: m.venue, date: m.date, status: m.status, periods: m.periods, periodMinutes: m.period_minutes, opponentLevel: m.opponent_level });
+const reviewOf = (m: any) => cleanReview(parse(m.review, {}));
+const brief = (m: any) => ({ demo: !!m.demo, reviewed: m.review ? Object.keys(reviewOf(m)).length : null, id: m.id, opponent: m.opponent, kind: m.kind, venue: m.venue, date: m.date, status: m.status, periods: m.periods, periodMinutes: m.period_minutes, opponentLevel: m.opponent_level });
 
 route('GET', '/api/teams/:id/home', 'user', async (c) => {
   const { team } = await membership(c.env, me(c), c.p[0]);
@@ -171,7 +173,7 @@ route('GET', '/api/matches/:id', 'user', async (c) => {
   const { t, disabled } = await thresholds(c.env), feeling = parse(m.feeling), mods = await modulesOf(c.env, team.id);
   const observers = await all<any>(c.env.DB, 'SELECT id,mission,revoked,expires_at,last_seen FROM observer_sessions WHERE match_id=? ORDER BY created_at', m.id);
   return {
-    match: { ...brief(m), feeling }, events: ev, stats: input.stats,
+    match: { ...brief(m), feeling, review: m.review ? reviewOf(m) : null }, events: ev, stats: input.stats,
     diagnosis: m.status === 'finished' ? diagnose([input], 'last', t, disabled) : null,
     feelingLines: feeling && mods.feeling ? compareFeeling(feeling, input.stats, t) : null,
     observers: observers.map((o) => ({ id: o.id, mission: o.mission, revoked: !!o.revoked, expiresAt: o.expires_at, lastSeen: o.last_seen, active: !o.revoked && o.expires_at > now() })),
@@ -184,6 +186,9 @@ route('PATCH', '/api/matches/:id', 'user', async (c) => {
   if (b.opponent) await run(c.env.DB, 'UPDATE matches SET opponent=? WHERE id=?', str(b.opponent, 60, 1), m.id);
   if (b.kind) await run(c.env.DB, 'UPDATE matches SET kind=? WHERE id=?', oneOf(b.kind, ['official', 'friendly', 'training']), m.id);
   if ('opponentLevel' in b) await run(c.env.DB, 'UPDATE matches SET opponent_level=? WHERE id=?', b.opponentLevel ? oneOf(b.opponentLevel, ['weaker', 'equal', 'stronger']) : null, m.id);
+  if (b.review) { // appréciation du coach par poste : questions fermées uniquement
+    await run(c.env.DB, 'UPDATE matches SET review=? WHERE id=?', JSON.stringify(cleanReview(b.review)), m.id);
+  }
   if (b.feeling) {
     const f = { dominated: oneOf(b.feeling.dominated, ['yes', 'no']), chances: oneOf(b.feeling.chances, ['yes', 'no']), deserved: oneOf(b.feeling.deserved, ['yes', 'no']) };
     await run(c.env.DB, 'UPDATE matches SET feeling=? WHERE id=?', JSON.stringify(f), m.id);
@@ -330,9 +335,12 @@ route('GET', '/api/teams/:id/trainings', 'user', async (c) => {
   const { team } = await membership(c.env, me(c), c.p[0]);
   const rows = await all<any>(c.env.DB, 'SELECT s.*, u.name author FROM training_sessions s LEFT JOIN users u ON u.id=s.created_by WHERE s.team_id=? ORDER BY s.date DESC, s.created_at DESC', team.id);
   const axes = await all<any>(c.env.DB, "SELECT * FROM training_objectives WHERE team_id=? AND status='active' ORDER BY created_at DESC", team.id);
+  const reviewed = await all<any>(c.env.DB, "SELECT review FROM matches WHERE team_id=? AND demo=0 AND status='finished' AND review IS NOT NULL ORDER BY date DESC, created_at DESC LIMIT 5", team.id);
   return {
     trainings: rows.map((r) => ({ id: r.id, date: r.date, duration: r.duration, axes: parse(r.axes, []), drills: parse(r.drills, []), note: r.note, author: r.author })),
     plan: axes.map((o) => ({ id: o.id, kind: o.kind, ref: o.ref, label: o.label })),
+    // Ateliers par poste : d'après les cinq dernières rencontres que le coach a appréciées.
+    positions: positionWork(reviewed.map(reviewOf)), reviewedMatches: reviewed.length,
   };
 });
 route('POST', '/api/teams/:id/trainings', 'user', async (c) => {

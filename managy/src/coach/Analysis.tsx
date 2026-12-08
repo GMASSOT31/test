@@ -52,6 +52,7 @@ export default function Analysis({ team, go }: { team: Team; go: Go }) {
   const objectives = data.objectives.filter((o) => o.kind === 'objective' && o.status === 'active');
 
   return <div className="space-y-4">
+    <button onClick={() => go('/analyse')} className="text-sm font-semibold text-mute">‹ Analyser</button>
     <Segmented value={win} onChange={setWin} options={[{ id: 'last', label: 'Dernier match' }, { id: 'last5', label: '5 derniers' }, { id: 'season', label: 'Saison' }]} />
     {msg && <p role="status" className="rounded-xl bg-card2 p-3 text-sm">{msg}</p>}
     <DiagnosisCard d={data.diagnoses[win]} team={team} onAxis={axis} />

@@ -4,6 +4,8 @@ import type { Progress } from '../../shared/diagnostic';
 import { DRILLS } from '../../shared/drills';
 import { api, dateFr, today } from '../api';
 import { Btn, Card, Chip, Empty, ErrorBox, Segmented, Sheet, Spinner, cx, useLoad } from '../ui';
+import { PositionPlan } from './Review';
+import type { PositionWork } from '../../shared/positions';
 import { DrillsSheet, fr, type Go, type Team } from './shared';
 
 interface Training { id: string; date: string; duration: number | null; axes: string[]; drills: string[]; note: string; author: string }
@@ -17,12 +19,12 @@ export default function Trainings({ team, go }: { team: Team; go: Go }) {
   const both = team.modules.trainings && team.modules.notebook, show = both ? tab : team.modules.trainings ? 'sessions' : 'notes';
   return <div className="space-y-4">
     {both && <Segmented value={tab} onChange={setTab} options={[{ id: 'sessions', label: 'Séances' }, { id: 'notes', label: 'Cahier du coach' }]} />}
-    {show === 'sessions' ? <Sessions team={team} /> : <Notebook team={team} />}
+    {show === 'sessions' ? <Sessions team={team} go={go} /> : <Notebook team={team} />}
   </div>;
 }
 
-function Sessions({ team }: { team: Team }) {
-  const { data, error, reload } = useLoad(() => api<{ trainings: Training[]; plan: Plan[] }>(`/api/teams/${team.id}/trainings`), [team.id]);
+function Sessions({ team, go }: { team: Team; go: Go }) {
+  const { data, error, reload } = useLoad(() => api<{ trainings: Training[]; plan: Plan[]; positions: PositionWork[]; reviewedMatches: number }>(`/api/teams/${team.id}/trainings`), [team.id]);
   const prog = useLoad(() => api<{ progress: Progress[] }>(`/api/teams/${team.id}/analysis`), [team.id]);
   const [create, setCreate] = useState<string[] | null>(null), [drills, setDrills] = useState<string | null>(null);
   if (error) return <ErrorBox>{error}</ErrorBox>;
@@ -36,6 +38,7 @@ function Sessions({ team }: { team: Team }) {
           {team.modules.drills && <Btn kind="ghost" onClick={() => setDrills(p.ref)}>Idées d’ateliers</Btn>}
           <Btn kind="ghost" onClick={async () => { await api('/api/objectives/' + p.id, { method: 'PATCH', body: { status: 'done' } }); reload(); }}>Retirer</Btn></div>
       </Card>)}</section>}
+    <PositionPlan positions={data.positions} matches={data.reviewedMatches} go={go} />
     <Btn big className="w-full" onClick={() => setCreate([])}>Enregistrer une séance</Btn>
 
     {prog.data && prog.data.progress.length > 0 && <section><div className="eyebrow mb-2">Boucle de progression</div>
