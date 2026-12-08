@@ -94,3 +94,4 @@ Chaque choix ci-dessous est le plus simple et le plus réversible compatible ave
 - À l'accueil, la barre du bas est masquée (les trois cartes en tiennent lieu). Ailleurs, elle reprend les mêmes mots : Accueil, Observer, Analyser, Planifier.
 - Restent affichés à l'accueil quand ils s'appliquent : le compteur d'expérimentation, le bilan de fin d'essai et les messages de parrainage.
 - Dans « Analyser », vue « Dernier match » : un lien mène au rapport complet de la rencontre.
+- **Pictogrammes** (8 décembre 2026, validés par le propriétaire) : chaque choix de la fenêtre de tir porte un petit dessin au trait à gauche de son libellé ; les boutons ne grossissent pas. Consigne de la vue agrandie : « touchez l'endroit exact du DÉPART du tir ».

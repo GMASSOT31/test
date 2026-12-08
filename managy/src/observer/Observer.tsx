@@ -232,7 +232,7 @@ export default function Observer({ token }: { token: string }) {
         <div className="flex items-center justify-between gap-2"><h2 className="display text-2xl">Tir de {name(pending.team)}</h2>
           <button onClick={() => setPending(null)} className="neo flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold"><Ico name="none" className="h-4 w-4" />Ce n’était pas un tir</button></div>
         {pending.px != null && <>
-          <p className="text-sm text-mute">Vue agrandie : touchez l’endroit exact du tir, si besoin.</p>
+          <p className="text-sm text-mute">Vue agrandie : touchez l’endroit exact du DÉPART du tir.</p>
           <svg ref={zoom} viewBox={`${zx} ${zy} ${ZW} ${ZH}`} preserveAspectRatio="xMidYMid slice" onClick={refine} className="h-52 w-full touch-none select-none rounded-3xl border-2 border-accent" role="img" aria-label="Vue agrandie du terrain" data-testid="zoom">
             <FieldArt id="clip-zoom" />
             <circle cx={pending.px * W} cy={pending.py! * H} r="8" fill="var(--color-warn)" fillOpacity="0.3" stroke="var(--color-warn)" strokeWidth="2.6" />
