@@ -245,7 +245,7 @@ try {
   const co = await browser.newContext(phone), cop = await co.newPage();
   await cop.goto(inv3.body.path); await cop.getByRole('heading', { name: 'Rejoindre ASPTT U14' }).waitFor();
   await cop.getByLabel('Votre prénom et nom').fill('Coach Deux'); await cop.getByLabel('Adresse e-mail').fill('coach2@test.fr'); await cop.getByLabel(/Mot de passe/).fill(PW);
-  await cop.getByRole('button', { name: 'Rejoindre l’équipe' }).click(); await cop.getByText('Dernière rencontre').waitFor();
+  await cop.getByRole('button', { name: 'Rejoindre l’équipe' }).click(); await cop.getByTestId('home').waitFor();
   eq((await call(co, 'GET', '/api/matches/' + matchId)).body.stats, (await call(coach, 'GET', '/api/matches/' + matchId)).body.stats, 'les deux coachs retrouvent les mêmes données');
   ok((await call(co, 'POST', '/api/invitations', { kind: 'cocoach', teamId: team1 })).status === 403, 'un co-coach ne peut pas inviter dans l’équipe');
   const other = await browser.newContext(phone);
@@ -264,8 +264,14 @@ try {
   // ---------- 11. Modules ----------
   section('Modules désactivés : aucun encombrement');
   ok((await call(coach, 'GET', `/api/teams/${team1}/notes`)).status === 403, 'cahier fermé tant que le module est désactivé');
-  await cp.goto('/'); await cp.getByText('Performances').waitFor();
-  ok(!(await cp.getByText('Territoire', { exact: true }).count()), 'pas d’indicateur de territoire à l’accueil');
+  await cp.goto('/'); await cp.getByTestId('home').waitFor();
+  eq([await cp.locator('[data-testid=home] button').count(), await cp.locator('[data-choice]').allInnerTexts().then((t) => t.map((x) => x.split('\n')[0]))], [3, ['OBSERVER', 'ANALYSER', 'PLANIFIER']], 'accueil : trois choix, rien d’autre');
+  ok(!(await cp.getByRole('navigation').count()) && !/xG|Territoire|Priorité/.test(await cp.getByTestId('home').innerText()), 'accueil sans chiffres ni barre de navigation');
+  await cp.locator('[data-choice=analyse]').click(); await cp.getByText('Analyse de l’équipe').waitFor();
+  eq(await cp.getByRole('navigation').getByRole('button').allInnerTexts(), ['Accueil', 'Observer', 'Analyser', 'Planifier'], 'navigation alignée sur les trois choix');
+  await cp.getByRole('navigation').getByRole('button', { name: 'Accueil' }).click(); await cp.locator('[data-choice=plan]').click(); await cp.getByText('Enregistrer une séance').waitFor();
+  await cp.goto('/'); await cp.locator('[data-choice=observe]').click(); await cp.getByRole('heading', { name: 'Nouveau match' }).waitFor(); ok(true, 'Observer ouvre directement la création du match');
+  await cp.getByRole('button', { name: 'Fermer' }).click();
   await cp.goto('/analyse'); await cp.getByText('Analyse de l’équipe').waitFor();
   ok(!(await cp.getByText('Objectifs de progression').count()), 'pas d’objectifs dans l’analyse');
   await call(admin, 'PUT', '/api/admin/modules', { trainings: false });
@@ -389,7 +395,7 @@ const tpage = await parent.newPage(); await tpage.goto('/o/' + tl.token); await 
   await cp.goto('/'); await cp.getByTestId('review').waitFor();
   ok(/5/.test(await cp.getByTestId('review').innerText()) && await cp.getByText('Vous avez expérimenté la boucle XP.', { exact: false }).isVisible(), 'bilan fondé sur les données réelles');
   await cp.screenshot({ path: join(shots, 'coach-bilan.png'), fullPage: true });
-  await cp.getByRole('button', { name: 'Confirmer mon adhésion gratuite' }).click(); await cp.getByText('Prochaine rencontre').waitFor();
+  await cp.getByRole('button', { name: 'Confirmer mon adhésion gratuite' }).click(); await cp.getByTestId('home').waitFor();
   a1 = await access(coach);
   ok(a1.state === 'active' && a1.type === 'sponsored' && a1.canCreate && a1.canSponsor && Math.abs(a1.endsAt - Date.now() - 365 * 86400e3) < 60e3, 'adhésion confirmée gratuitement : un an, sans paiement');
   ok((await call(coach, 'POST', `/api/teams/${team1}/matches`, { opponent: 'Sixième' })).status === 200, 'enregistrement de matchs rétabli');
@@ -440,7 +446,7 @@ const tpage = await parent.newPage(); await tpage.goto('/o/' + tl.token); await 
   const link1 = BASE + '/invitation/' + tok1;
   ok((await call(coach, 'POST', '/api/membership/referral', { link: link1 })).status === 400 && (await call(other, 'POST', '/api/membership/referral', { link: 'https://x/invitation/' + 'a'.repeat(40) })).status === 404, 'ni auto-parrainage ni invitation inventée');
   await op.getByRole('button', { name: 'J’ai une invitation d’un adhérent' }).click(); await op.getByLabel('Lien d’invitation').fill(link1); await op.getByRole('button', { name: 'Valider mon parrainage' }).click();
-  await op.getByRole('button', { name: 'Confirmer mon adhésion gratuite' }).click(); await op.getByText('Prochaine rencontre').waitFor();
+  await op.getByRole('button', { name: 'Confirmer mon adhésion gratuite' }).click(); await op.getByTestId('home').waitFor();
   eq([(await access(other)).state, (await access(other)).type], ['active', 'sponsored'], 'parrainage valide renseigné après coup : année offerte');
   ok((await call(coach, 'POST', '/api/membership/referral', { link: BASE + (await call(other, 'GET', '/api/referrals')).body.path })).status === 400, 'pas de boucle de parrainage');
   const four = await browser.newContext(phone);
@@ -471,7 +477,7 @@ const tpage = await parent.newPage(); await tpage.goto('/o/' + tl.token); await 
   eq([demo.status, demo.body.accounts.length], [200, 2], 'équipe de démonstration avec deux coachs');
   const dc = await browser.newContext(phone), dp = await dc.newPage();
   eq((await call(dc, 'POST', '/api/login', { email: demo.body.accounts[0].email, password: demo.body.accounts[0].password })).status, 200, 'connexion du coach de démonstration');
-  await dp.goto('/'); await dp.getByText('Priorité d’entraînement').waitFor();
+  await dp.goto('/'); await dp.getByTestId('home').waitFor();
   const dh = (await call(dc, 'GET', `/api/teams/${demo.body.teamId}/home`)).body;
   eq([dh.last.score, dh.last.xg, dh.diagnosis.primary.axis], [[1, 2], [2.65, 0.85], 'finition'], 'accueil de démonstration : 1 — 2, score attendu 2,65 — 0,85, priorité finition');
   await dp.screenshot({ path: join(shots, 'coach-accueil.png'), fullPage: true });

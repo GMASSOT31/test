@@ -87,3 +87,10 @@ Chaque choix ci-dessous est le plus simple et le plus réversible compatible ave
 - Terrain dessiné aux proportions réelles (68 × 105), coins arrondis ; panneaux et boutons en pilules avec une lueur discrète. Le mode plein soleil garde un contraste maximal.
 - Correctif associé : les tailles de texte des boutons étaient écrasées dans toute l'application par une règle CSS hors couche ; elle est désormais dans la couche de base.
 - **Fin du match** : une fois tout envoyé, le parent voit un bouton « Fermer » (si le téléphone refuse la fermeture, une phrase lui dit de fermer l'onglet). Quand le coach a lancé lui-même la saisie depuis sa rencontre (« Saisir moi-même », mémorisé sur l'appareil), le bouton devient « Voir l'analyse du match » et le ramène à la rencontre dans son espace.
+
+## Accueil du coach en trois choix (8 décembre 2026, demande du propriétaire)
+- L'accueil ne propose plus que **Observer**, **Analyser**, **Planifier**. Plus de chiffres, de diagnostic ni de dernier match à cet endroit : ils se lisent dans « Analyser ». Seule précision conservée : le match en attente, sous « Observer ».
+- « Observer » ouvre le match en attente s'il y en a un, sinon la création d'un match (officiel, amical ou opposition).
+- À l'accueil, la barre du bas est masquée (les trois cartes en tiennent lieu). Ailleurs, elle reprend les mêmes mots : Accueil, Observer, Analyser, Planifier.
+- Restent affichés à l'accueil quand ils s'appliquent : le compteur d'expérimentation, le bilan de fin d'essai et les messages de parrainage.
+- Dans « Analyser », vue « Dernier match » : un lien mène au rapport complet de la rencontre.

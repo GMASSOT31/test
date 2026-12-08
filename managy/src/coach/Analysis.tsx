@@ -31,7 +31,7 @@ export default function Analysis({ team, go }: { team: Team; go: Go }) {
   const { data, error, reload } = useLoad(() => api<Data>(`/api/teams/${team.id}/analysis?scope=${scope}`), [team.id, scope]);
   if (error) return <ErrorBox>{error}</ErrorBox>;
   if (!data) return <Spinner />;
-  const ok = data.matches.filter((m) => m.analysable), skipped = data.matches.length - ok.length;
+  const ok = data.matches.filter((m) => m.analysable), skipped = data.matches.length - ok.length, lastMatch = ok[ok.length - 1];
   const axis = async (f: Finding, status: 'active' | 'ignored') => {
     await api(`/api/teams/${team.id}/objectives`, { body: { kind: 'axis', ref: f.axis, status, source: 'diagnostic' } });
     setMsg(status === 'active' ? `Axe retenu : ${f.axisLabel}. Retrouvez-le dans l’onglet Séances.` : 'Axe écarté. Vous restez seul juge.'); reload();
@@ -55,6 +55,8 @@ export default function Analysis({ team, go }: { team: Team; go: Go }) {
     <Segmented value={win} onChange={setWin} options={[{ id: 'last', label: 'Dernier match' }, { id: 'last5', label: '5 derniers' }, { id: 'season', label: 'Saison' }]} />
     {msg && <p role="status" className="rounded-xl bg-card2 p-3 text-sm">{msg}</p>}
     <DiagnosisCard d={data.diagnoses[win]} team={team} onAxis={axis} />
+    {win === 'last' && lastMatch && <Card onClick={() => go('/matchs/' + lastMatch.id)}><div className="eyebrow">Dernier match</div>
+      <div className="mt-1 flex items-center justify-between gap-2"><span className="min-w-0 flex-1 truncate font-bold">{team.name} {lastMatch.stats.us.goals} — {lastMatch.stats.them.goals} {lastMatch.opponent}</span><span className="font-semibold text-data underline">Voir le rapport</span></div></Card>}
     {skipped > 0 && <p className="text-sm text-warn">{skipped} rencontre(s) non analysée(s) : moins de {data.thresholds.minShots} tirs relevés.</p>}
 
     {series.length > 0 && <Chart title="Évolution de l’équipe" hint={headline ?? `${series.length} rencontre(s) · buts attendus par match`}>

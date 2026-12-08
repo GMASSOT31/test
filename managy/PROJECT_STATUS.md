@@ -17,7 +17,7 @@ Le super-administrateur n'est pas encore créé : à faire par le propriétaire 
 ```bash
 cd managy && npm ci
 npm test            # 33 tests unitaires (moteur xG, points attendus, statistiques, territoire, diagnostic, offre)
-npm run e2e         # 172 contrôles de bout en bout (Worker local, base D1 locale neuve, Chromium)
+npm run e2e         # 175 contrôles de bout en bout (Worker local, base D1 locale neuve, Chromium)
 npm run typecheck
 node scripts/captures.mjs               # régénère les captures de la page de présentation
 npm run migrate:local && npm run dev   # site local sur http://localhost:8788 (mettre SETUP_CODE dans .dev.vars)

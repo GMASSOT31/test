@@ -50,7 +50,7 @@ function Phone({ src, alt, eager, className }: { src: string; alt: string; eager
 }
 
 const CAPTURES = [
-  { f: 'managy-dashboard', t: 'Retrouvez vos priorités en quelques secondes.', alt: 'Écran d’accueil de MANAGy : prochaine rencontre, performances et priorité d’entraînement' },
+  { f: 'managy-dashboard', t: 'Trois choix. Pas un de plus.', alt: 'Écran d’accueil de MANAGy : trois choix, Observer, Analyser, Planifier' },
   { f: 'managy-match-input', t: 'Deux gestes pour relever un tir.', alt: 'Écran de saisie : un terrain tactile pour situer chaque tir' },
   { f: 'managy-xp-analysis', t: 'Comprenez ce que le score ne vous dit pas.', alt: 'Rapport XP d’un match : points obtenus, points attendus et buts attendus' },
   { f: 'managy-simulation', t: 'Testez vos impressions avant de tirer des conclusions.', alt: 'Simulation du match rejoué 100 fois et chiffres détaillés' },

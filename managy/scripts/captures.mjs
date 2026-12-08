@@ -31,7 +31,7 @@ try {
   const demo = await post('/api/admin/demo'); await post('/api/logout');
   await post('/api/login', { email: demo.accounts[0].email, password: demo.accounts[0].password });
   const page = await ctx.newPage();
-  await page.goto('/'); await page.getByText('Priorité d’entraînement').waitFor(); await snap(page, 'managy-dashboard');
+  await page.goto('/'); await page.getByTestId('home').waitFor(); await snap(page, 'managy-dashboard');
   const matches = (await (await ctx.request.get(`${BASE}/api/teams/${demo.teamId}/matches`)).json()).matches;
   const last = matches.find((m) => m.status === 'finished' && m.kind === 'official'), next = matches.find((m) => m.status === 'planned');
   await page.goto('/matchs/' + last.id); await page.getByTestId('match-score').waitFor();

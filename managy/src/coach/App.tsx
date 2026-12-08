@@ -8,8 +8,7 @@ import Trainings from './Trainings';
 import type { Go, Session } from './shared';
 
 const Analysis = lazy(() => import('./Analysis'));
-const TABS = [{ to: '/', label: 'Accueil', icon: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' }, { to: '/matchs', label: 'Matchs', icon: 'M3 5h18v14H3zM12 5v14M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M3 9h3v6H3M21 9h-3v6h3' },
-  { to: '/seances', label: 'Séances', icon: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4' }, { to: '/analyse', label: 'Analyse', icon: 'M4 20V10M10 20V4M16 20v-7M22 20H2' }];
+const TABS = [{ to: '/', label: 'Accueil', icon: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' }, { to: '/matchs', label: 'Observer', icon: 'M3 5h18v14H3zM12 5v14M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M3 9h3v6H3M21 9h-3v6h3' }, { to: '/analyse', label: 'Analyser', icon: 'M4 20V10M10 20V4M16 20v-7M22 20H2' }, { to: '/seances', label: 'Planifier', icon: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4' }];
 
 export function useSession() {
   const [s, setS] = useState<Session | { user: null } | null>(null), [tick, setTick] = useState(0);
@@ -49,16 +48,17 @@ export default function CoachApp({ path, go }: { path: string; go: Go }) {
   else if (seg[0] === 'analyse') page = <Suspense fallback={<Spinner />}><Analysis team={team} go={go} /></Suspense>;
   else if (seg[0] === 'reglages') page = <Settings session={s} team={team} go={go} reload={reload} pick={pick} />;
   else page = <Home team={team} go={go} access={s.access} reload={reload} />;
-  return <div className="mx-auto min-h-dvh max-w-lg pb-24">
+  const hub = !seg[0]; // à l’accueil, les trois choix tiennent lieu de navigation
+  return <div className={cx('mx-auto min-h-dvh max-w-lg', hub ? 'pb-8' : 'pb-24')}>
     <header className="safe-t flex items-center gap-3 px-4 pb-1">
       <div className="min-w-0 flex-1"><div className="display text-lg text-accent">MANAGy.</div>
         <div className="truncate text-xl font-extrabold leading-tight">{team.name}</div><div className="truncate text-sm text-mute">{team.categoryLabel} · Saison {team.season}{team.is_demo ? ' · Démonstration' : ''}</div></div>
       <button onClick={() => go('/reglages')} aria-label="Réglages et équipes" className="h-11 w-11 shrink-0 rounded-full border border-line font-bold">{s.user.name.slice(0, 1).toUpperCase()}</button>
     </header>
     <main key={team.id + tab} className="rise px-4 pt-3">{page}</main>
-    <nav className="safe-b fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/95 backdrop-blur" aria-label="Navigation principale">
+    {!hub && <nav className="safe-b fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/95 backdrop-blur" aria-label="Navigation principale">
       <div className="mx-auto flex max-w-lg">{TABS.map((t) => { const on = t.to === tab || (t.to === '/' && !TABS.some((x) => x.to === tab)); return <button key={t.to} onClick={() => go(t.to)} aria-current={on ? 'page' : undefined}
         className={cx('flex min-h-14 flex-1 flex-col items-center justify-center pt-1.5 text-xs font-semibold', on ? 'text-accent' : 'text-mute')}><svg viewBox="0 0 24 24" className="mb-0.5 h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={t.icon} /></svg>{t.label}</button>; })}</div>
-    </nav>
+    </nav>}
   </div>;
 }
