@@ -64,7 +64,9 @@ function head(manifest, title) {
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <script src="/run.js"></script>
     <script src="/profils.js"></script>
-    <script src="/installation.js"></script>`;
+    <script src="/installation.js"></script>
+    <link rel="stylesheet" href="/enquete.css">
+    <script src="/enquete.js"></script>`;
 }
 let eleve = applyTheme(read('Index.html'), 'eleve');
 eleve = replaceOnce(eleve, '<title>QUIZy</title>', head('manifest.webmanifest', 'QUIZy'), 'titre de la page élève');
@@ -104,7 +106,7 @@ for (const [n, t] of [['index.html', eleve], ['parents.html', parents]]) {
 console.log('QUIZy construit : src/app.gen.js (' + names.size + ' noms), public/ (' + fs.readdirSync(OUT).length + ' fichiers)');
 
 // ---------- fichiers servis, intégrés au Worker (pas de « Workers Assets » : un seul envoi au déploiement) ----------
-const MIME = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', webmanifest: 'application/manifest+json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', ico: 'image/x-icon' };
+const MIME = { css: 'text/css; charset=utf-8', html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', webmanifest: 'application/manifest+json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', ico: 'image/x-icon' };
 const files = {};
 for (const f of fs.readdirSync(OUT).sort()) {
   const ext = f.split('.').pop(), buf = fs.readFileSync(path.join(OUT, f)), text = ext !== 'png' && ext !== 'ico';

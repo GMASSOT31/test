@@ -740,6 +740,8 @@
                 <button class="btn small" id="tab-quiz-ajout" type="button">➕ Créer une leçon</button>
             </div>
             <div class="status" id="quizlist-status" role="status"></div>
+            <div id="enquete-status" role="status"></div>
+            <section id="enquete-admin" aria-label="QUIZy Enquête"></section>
             <details id="discipline-tools" class="discipline-tools admin-block" hidden>
                 <summary>➕ Créer une discipline</summary>
                 <form id="discipline-form">
@@ -1126,6 +1128,7 @@
             $("discipline-tools").open = false;
             $("discipline-form").reset();
             activeQuizzes = null;
+            $("enquete-status").textContent = "";
             DATA = { moi: { owner: false, pseudo: "" }, students: [], quizzes: [], decks: [], builtins: [], progress: {}, now: Date.now() };
             renderAll();
             $("admin-area").hidden = true;
@@ -1167,6 +1170,11 @@
             $("admin-color-key").hidden = !owner;
             $("discipline-tools").hidden = !owner;
             renderDisciplineList();
+            if (window.QuizyEnquete) window.QuizyEnquete.admin($("enquete-admin"), DATA, {
+                rpc: (fn, ...args) => server(fn, pw(), ...args),
+                reload: async msg => { await reload(); $("enquete-status").textContent = msg; },
+                pourBoxes, pourValues, pourText
+            });
             if (!owner && !$("pane-parents").hidden) go("programmes");
             $("count-eleves").textContent = DATA.students.length || "";
             // les cases « Pour quels élèves ? » gardent la sélection en cours quand la liste des élèves change
