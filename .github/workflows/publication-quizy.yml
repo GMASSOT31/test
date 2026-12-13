@@ -1,0 +1,55 @@
+name: Publier QUIZy
+on:
+  push:
+    branches:
+      - publication-quizy
+permissions:
+  contents: read
+concurrency:
+  group: quizy-production
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'GMASSOT31/test' && github.ref == 'refs/heads/publication-quizy'
+    runs-on: ubuntu-latest
+    environment: quizy-production
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: cloudflare
+    steps:
+      - name: Récupérer la version à publier
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Préparer Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Construire QUIZy
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Déployer uniquement le Worker quizy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.QUIZY_WORKER_DEPLOY_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: f4ec7fb04d7a99f9e990a5396cf4319d
+          WRANGLER_SEND_METRICS: 'false'
+        run: npx --no-install wrangler deploy --name quizy
+      - name: Vérifier la version servie
+        run: |
+          bin=$(mktemp)
+          trap 'rm -f "$bin"' EXIT
+          for pair in "parents:parents.html" ":index.html" "enquete.js:enquete.js"; do
+            route=${pair%%:*}
+            file=${pair#*:}
+            ok=0
+            for attempt in 1 2 3 4 5; do
+              if curl --silent --show-error --fail --max-time 10 "https://quizy.gabriel-massot31.workers.dev/${route}?verify=${GITHUB_SHA}-${attempt}" -o "$bin" && cmp -s "public/$file" "$bin"; then
+                ok=1
+                break
+              fi
+              sleep 3
+            done
+            test "$ok" = 1 || { echo "La version en ligne ne correspond pas au build : /$route"; exit 1; }
+          done
