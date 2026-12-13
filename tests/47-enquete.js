@@ -65,7 +65,7 @@ const dossier = {
     const tile = parent.locator('[data-enquete]');
     await tile.waitFor();
     const id = await tile.getAttribute('data-enquete');
-    assert.equal(w.run('getStudentData', LEO.classe, LEO.pseudo, LEO.pin).enquetes.length, 0);
+    assert.equal(w.run('getStudentData', LEO.classe, LEO.pseudo, LEO.pin).enquetes, undefined);
     assert.throws(() => w.run('setEnqueteAccess', other, id, []), /introuvable/);
     assert.throws(() => w.run('setEnqueteAccess', ADM, id, ['intrus']), /inaccessible/);
     await tile.getByText('Gérer les destinataires').click();
@@ -75,7 +75,7 @@ const dossier = {
     ok(true, 'Parents : sélection, prompt, import IA, aperçu, tuile sans destinataire par défaut puis attribution');
     assert.throws(() => w.run('getStudentEnquete', EMMA.classe, EMMA.pseudo, EMMA.pin, id), /attribuée/);
     assert.throws(() => w.run('checkEnqueteVerdict', EMMA.classe, EMMA.pseudo, EMMA.pin, id, 0, 1, 0), /attribuée/);
-    assert.equal(w.run('getStudentData', EMMA.classe, EMMA.pseudo, EMMA.pin).enquetes.length, 0);
+    assert.equal(w.run('getStudentData', EMMA.classe, EMMA.pseudo, EMMA.pin).enquetes, undefined);
     assert.equal('suspect' in w.run('getStudentEnquete', LEO.classe, LEO.pseudo, LEO.pin, id).scenes[0], false);
     ok(true, 'seul le destinataire reçoit la tuile et aucun corrigé avant le verdict');
     const student = await ctx.newPage();
@@ -107,7 +107,7 @@ const dossier = {
     w.run('deleteStudent', ADM, b);
     assert.deepEqual(w.run('adminData', ADM).enquetes[0].pour, [a]);
     w.run('deleteEnquete', ADM, id);
-    assert.equal(w.run('getStudentData', LEO.classe, LEO.pseudo, LEO.pin).enquetes.length, 0);
+    assert.equal(w.run('getStudentData', LEO.classe, LEO.pseudo, LEO.pin).enquetes, undefined);
     ok(true, 'élève sur téléphone : choix de preuve, erreur, correction, finale et retour, sans modifier le quiz ni sa progression');
   } finally { await browser.close(); }
   process.exit(summary() ? 1 : 0);

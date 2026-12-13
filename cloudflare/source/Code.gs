@@ -94,9 +94,12 @@ function getStudentData(classe, pseudo, pin) {
     srs: srs,
     now: Date.now()
   };
-  if (!st.quiz) data.enquetes = enqueteListStudent_(st).map(function (d) {
-    return { id: d.id, titre: d.titre, sourceTitre: d.sourceTitre, nombre: d.scenes.length };
-  });
+  if (!st.quiz) {
+    var enquetes = enqueteListStudent_(st);
+    if (enquetes.length) data.enquetes = enquetes.map(function (d) {
+      return { id: d.id, titre: d.titre, sourceTitre: d.sourceTitre, nombre: d.scenes.length };
+    });
+  }
   if (st.quiz) data.guest = { parentCode: st.parentUsed ? '' : guestParentCode_(st.id, pin), helpful: st.helpful };
   return data;
 }
@@ -522,10 +525,11 @@ function adminData(cred) {
     }),
     // famille : leçons créées par d'autres, partagées par l'administrateur (sans dire par qui ni avec qui d'autre)
     partagees: me.owner ? [] : autres.map(function (q) { return lessonCard_(q, ids); }),
-    enquetes: list_(ENQUETE_PREFIX).filter(ownedBy_(me)).map(function (d) { return withPourOf_(d, ids); }),
     progress: progress,
     now: Date.now()
   };
+  var enquetes = list_(ENQUETE_PREFIX).filter(ownedBy_(me));
+  if (enquetes.length) res.enquetes = enquetes.map(function (d) { return withPourOf_(d, ids); });
   if (me.owner) {
     var classification = lessonClassification_(props);
     if (classification.disciplines.length) res.lessonClassification = classification;
