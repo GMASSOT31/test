@@ -1029,7 +1029,7 @@
             content.replaceChildren(root);
             window.QuizyEnquete.play(root, dossier,
                 (...args) => enqueteRpc(creds, "checkEnqueteVerdict", item.id, ...args),
-                () => setTab("quiz"), readingControl);
+                () => setTab("quiz"));
         }
         function renderHome() {
             content.append(h("div", { class: "home-question" }, h("h2", {}, "Quelle leçon veux-tu réviser maintenant ?")));

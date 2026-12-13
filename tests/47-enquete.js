@@ -45,6 +45,16 @@ const dossier = {
   try {
     const ctx = await browser.newContext({ viewport: { width: 375, height: 812 } });
     await install(ctx, w);
+    await ctx.addInitScript(() => {
+      window.qeSpoken = [];
+      window.qeCut = 0;
+      window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+      Object.defineProperty(window, 'speechSynthesis', { value: {
+        getVoices: () => [{ localService: true, lang: 'fr-FR' }],
+        speak(u) { window.qeSpoken.push(u.text); u.onstart(); },
+        cancel() { window.qeCut++; }
+      } });
+    });
     const errors = [];
     const parent = await ctx.newPage();
     parent.on('pageerror', e => errors.push(e.message));
@@ -84,17 +94,28 @@ const dossier = {
     await login(student, LEO);
     await student.getByRole('button', { name: 'Ouvrir l’enquête' }).click();
     await student.locator('.qe-game').waitFor();
+    assert.equal(await student.locator('.qe-portrait svg').count(), 3);
+    assert.match(await student.evaluate(() => qeSpoken.at(-1)), /Une mauvaise information circule/);
+    await student.getByRole('button', { name: 'Écouter les choix' }).click();
+    assert.match(await student.evaluate(() => qeSpoken.at(-1)), /Les témoins :.*Roger.*Les indices :/);
     const confirm = student.getByRole('button', { name: 'Rendre mon verdict' });
     assert.equal(await confirm.isDisabled(), true);
     await student.locator('.qe-game summary').filter({ hasText: 'Roger' }).click();
+    assert.equal(await student.locator('.qe-speaking').count(), 1);
+    assert.match(await student.evaluate(() => qeSpoken.at(-1)), /^La diligence/);
+    if (process.env.QUIZY_SCREENSHOT) await student.locator('.qe-theatre').screenshot({path: process.env.QUIZY_SCREENSHOT});
     await student.getByRole('button', { name: 'Contester Roger' }).click();
+    assert.equal(await student.locator('.qe-speaking').count(), 0);
     await student.locator('.qe-game summary').filter({ hasText: 'Ticket' }).click();
+    assert.match(await student.evaluate(() => qeSpoken.at(-1)), /^Ticket\. Sur ce ticket/);
     await student.getByRole('button', { name: 'Retenir : Ticket' }).click();
     await confirm.click();
     await student.getByText('Tu as repéré le bon témoin.', { exact: false }).waitFor();
     await student.locator('.qe-game summary').filter({ hasText: 'Horaire' }).click();
     await student.getByRole('button', { name: 'Retenir : Horaire' }).click();
     await confirm.click();
+    await student.getByRole('button', { name: 'Clore le dossier' }).waitFor();
+    assert.match(await student.evaluate(() => qeSpoken.at(-1)), /^L’horaire prouve/);
     await student.getByRole('button', { name: 'Clore le dossier' }).click();
     await student.getByRole('heading', { name: 'Affaire classée !' }).waitFor();
     await student.getByRole('button', { name: 'Retour à mes leçons' }).click();
