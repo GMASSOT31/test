@@ -255,12 +255,14 @@
     scene();
   }
 
-  function admin(root, data, { rpc, reload, pourBoxes, pourValues, pourText }) {
+  function admin(root, maker, data, { rpc, reload, pourBoxes, pourValues, pourText }) {
     decorate(root, 'qe-admin');
     root.replaceChildren();
+    maker.replaceChildren();
+    decorate(maker, 'qe-admin');
     const available = [...(data.quizzes || []), ...(data.builtins || []), ...(data.partagees || []), ...(data.leconsFamilles || [])];
     const sources = [...new Map(available.map(q => [q.id, q])).values()].sort((a, b) => a.titre.localeCompare(b.titre, 'fr'));
-    const large = H('details', null, { class: 'qe-card qe-maker' });
+    const large = H('div', null, { class: 'qe-maker' });
     const picker = H('select', null, { id: 'qe-source' });
     picker.append(H('option', 'Choisir un QUIZy existant…', { value: '' }));
     sources.forEach(q => picker.append(H('option', [q.titre, q.matiere].filter(Boolean).join(' · '), { value: q.id })));
@@ -305,7 +307,7 @@
             if (!verified || saving) return;
             saving = true; const btn = e.currentTarget; btn.disabled = true;
             put(flowStatus, 'Création de la tuile…');
-            try { await rpc('saveEnquete', picker.value, verified); await reload('Enquête créée. Choisis maintenant ses destinataires.'); }
+            try { await rpc('saveEnquete', picker.value, verified); await reload('Enquête créée. Choisis maintenant ses destinataires.', true); }
             catch (err) { put(flowStatus, err.message); btn.disabled = false; }
             finally { saving = false; }
           }));
@@ -329,7 +331,8 @@
     promptStep.append(label('2. Copie le prompt (les questions et les réponses sont déjà dedans)', copyText), copy);
     pasteStep.append(label('3. Colle la réponse de l’IA', paste), validate);
     steps.append(label('1. Choisis le QUIZy source', picker), promptStep, pasteStep, flowStatus, checked, previewBox);
-    large.append(H('summary', '🔎 Créer une enquête à partir d’un QUIZy'), steps);
+    large.append(H('h3', 'Nouvelle enquête QUIZy'), H('p', 'Pars d’un QUIZy existant. L’enquête ne modifie pas le quiz d’origine.'), steps);
+    maker.append(large);
     const grid = H('div', null, { class: 'qe-tiles' });
     (data.enquetes || []).slice().reverse().forEach(d => {
       const tile = H('article', null, { class: 'qe-card qe-tile', 'data-enquete': d.id });
@@ -352,7 +355,7 @@
       tile.append(H('h4', '🔎 ' + d.titre), H('p', d.sourceTitre + ' · ' + d.scenes.length + ' scène(s)'), H('p', pourText(d.pour)), assign, remove);
       grid.append(tile);
     });
-    root.append(H('h3', 'QUIZy Enquête'), H('p', 'Un jeu à part, construit à partir d’une leçon. Le quiz classique ne change pas.'), large, grid);
+    root.append(grid);
   }
 
   function tiles(root, list, open) {

@@ -63,7 +63,17 @@ const dossier = {
     await parent.fill('#password', ADM.password);
     await parent.click('#unlock');
     await parent.click('#tab-quiz-liste');
-    await parent.getByText('Créer une enquête à partir d’un QUIZy').click();
+    const actions = parent.getByRole('group', {name:'Créer dans Leçons'});
+    assert.deepEqual((await actions.getByRole('button').allTextContents()).map(x => x.trim()), ['Créer un QUIZy','Créer une enquête QUIZy','Créer une discipline']);
+    await actions.getByRole('button', {name:'Créer une discipline'}).click();
+    assert.equal(await parent.locator('#discipline-form').isVisible(), true);
+    await actions.getByRole('button', {name:'Créer une enquête QUIZy'}).click();
+    assert.equal(await parent.locator('#discipline-form').isVisible(), false);
+    assert.ok(await parent.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    if (process.env.QUIZY_LESSONS_SCREENSHOT) {
+      await parent.evaluate(() => window.scrollTo(0,0));
+      await parent.screenshot({path:process.env.QUIZY_LESSONS_SCREENSHOT});
+    }
     await parent.selectOption('#qe-source', source);
     await parent.locator('.qe-maker textarea[readonly]').waitFor({ state: 'visible' });
     assert.match(await parent.locator('.qe-maker textarea[readonly]').inputValue(), /Quel transport rapproche les villes/);
@@ -74,6 +84,7 @@ const dossier = {
     await parent.getByRole('button', { name: 'Créer la tuile' }).click();
     const tile = parent.locator('[data-enquete]');
     await tile.waitFor();
+    assert.equal(await parent.locator('#enquete-maker').isVisible(), false);
     const id = await tile.getAttribute('data-enquete');
     assert.equal(w.run('getStudentData', LEO.classe, LEO.pseudo, LEO.pin).enquetes, undefined);
     assert.throws(() => w.run('setEnqueteAccess', other, id, []), /introuvable/);
