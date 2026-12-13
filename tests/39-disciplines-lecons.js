@@ -29,7 +29,7 @@ const { makeWorldCf, install, ok, summary, page } = require('./harness');
       await tab.click('#tab-quiz-liste');
     };
     await connect(admin, owner);
-    await admin.getByText('➕ Créer une discipline', { exact: true }).click();
+    await admin.getByRole('button', { name: 'Créer une discipline', exact: true }).click();
     await admin.getByLabel('Nom de la discipline').fill('Mathématiques');
     await admin.getByRole('button', { name: 'Créer la discipline', exact: true }).click();
     await admin.getByText('Discipline créée.', { exact: false }).waitFor();
@@ -54,6 +54,10 @@ const { makeWorldCf, install, ok, summary, page } = require('./harness');
     ok(JSON.stringify(before) === JSON.stringify(w.run('getStudentData', '5B', 'Léo', '1234').quizzes),
       'le classement ne change ni les leçons ni les attributions de l’élève');
     ok(!w.run('adminData', family).lessonClassification, 'le classement reste privé');
+    const guest = await context.newPage();
+    await connect(guest, family);
+    ok(!await guest.locator('#lesson-discipline').isVisible() &&
+      await guest.getByRole('button', {name:'Créer une enquête QUIZy'}).isVisible(), 'une famille voit les créations personnelles, pas la création de discipline');
     ok(w.run('backupData', owner).proprietes['lesson_classification_quiz:' + quiz] === id, 'le classement est inclus dans la sauvegarde');
 
     await connect(admin, owner);
@@ -80,7 +84,7 @@ const { makeWorldCf, install, ok, summary, page } = require('./harness');
     const empty = w.run('createLessonDiscipline', owner, 'À ranger').disciplines.find(d => d.name === 'À ranger');
     ok(w.try('renameLessonDiscipline', owner, empty.id, 'maths et logique').err, 'le renommage refuse les doublons');
     await connect(admin, owner);
-    await admin.getByText('➕ Créer une discipline', { exact: true }).click();
+    await admin.getByRole('button', { name: 'Créer une discipline', exact: true }).click();
     admin.once('dialog', dialog => dialog.accept('À relire'));
     await admin.locator('#discipline-list').getByRole('button', { name: 'Renommer À ranger', exact: true }).click();
     await admin.locator('#discipline-list').getByRole('button', { name: 'Renommer À relire', exact: true }).waitFor();

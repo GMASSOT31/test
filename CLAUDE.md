@@ -196,3 +196,5 @@ L’environnement GitHub `quizy-production` n’autorise que la branche `publica
 
 ### Présentation animée
 Le même lecteur est utilisé par l’élève et dans l’aperçu Parents. Il illustre les trois témoins avec des acteurs vectoriels récurrents (Alma, Basile, Nour) et conserve les noms des anciens dossiers. Le prompt demande de reprendre ces trois noms dans leur ordre fixe ; l’ordre affiché reste mélangé. La mission, les répliques, les indices et le verdict sont lus via la synthèse vocale de l’appareil si disponible, avec sous-titres, geste de relance et son désactivable. Les animations liées à la parole respectent la préférence de mouvement réduit. Le format importé, les attributions et les progressions sont inchangés.
+
+Dans l’onglet Leçons, « Créer un QUIZy » ouvre le choix de méthode habituel, « Créer une enquête QUIZy » ouvre l’import à partir d’un QUIZy, et « Créer une discipline » reste réservé à l’administrateur principal. La bibliothèque place les créations du foyer avant le catalogue ; créer une enquête ouvre automatiquement « Mes enquêtes » pour faciliter l’attribution.

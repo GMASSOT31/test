@@ -190,6 +190,29 @@
         .ls-chev { transition: transform .2s; }
         .ls-toggle[aria-expanded="true"] .ls-chev { transform: rotate(180deg); }
 
+        .lessons-intro { margin: 0 0 14px; }
+        .lessons-intro h2 { margin: 0; font-size: clamp(1.65rem, 3vw, 2.2rem); }
+        .lessons-intro p { margin: 4px 0 0; color: var(--muted); }
+        .lesson-create-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: clamp(6px, 2vw, 16px); margin: 0 0 18px; }
+        .lesson-action { min-width: 0; border: 1px solid #e0e6f4; border-radius: 18px; background: #ffffffa8; color: #233158;
+                         padding: 12px 4px 10px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+                         text-align: center; font: inherit; font-size: clamp(.85rem, 2vw, 1rem); line-height: 1.16; font-weight: 850;
+                         cursor: pointer; box-shadow: 0 4px 14px #2532580d; }
+        .lesson-action[hidden], .lesson-tool[hidden] { display: none !important; }
+        .lesson-action:focus-visible { outline: 3px solid #50439c; outline-offset: 3px; }
+        .lesson-action[aria-expanded="true"] { border-color: #7967b2; background: #f7f4ff; }
+        .lesson-action > span:last-child { min-height: 2.32em; }
+        .lesson-disc { display: grid; place-items: center; width: clamp(58px, 8vw, 74px); aspect-ratio: 1; border-radius: 50%; }
+        .lesson-disc svg { width: 52%; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+        .quiz-disc { background: #343471; color: #fff; }
+        .enquete-disc { background: #e9e1ff; color: #503589; }
+        .discipline-disc { background: #ffe8bf; color: #6b4218; }
+        @media (hover: hover) { .lesson-action:hover { border-color: #9185bf; background: #faf8ff; } }
+        .lesson-library-title { margin: 20px 0 10px; font-size: .83rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+        .lesson-tool { scroll-margin-block: 80px 10px; }
+        .lesson-tool h3 { margin-top: 0; }
+        .lesson-announcement:empty { display: none; }
+        .lesson-announcement { color: #235b43; font-weight: 700; }
         .ls-corps[hidden], .ls[hidden] { display: none; }
         .discipline-tools, .discipline-group { margin: 0 0 12px; }
         .discipline-tools summary, .discipline-group summary {
@@ -735,29 +758,61 @@
 
         <!-- ================= LEÇONS (et cartes en plus) ================= -->
         <div class="pane" id="pane-quiz-liste" role="tabpanel" aria-labelledby="tab-quiz-liste" hidden>
-            <div class="pane-head">
-                <h2>📚 Leçons</h2>
-                <button class="btn small" id="tab-quiz-ajout" type="button">➕ Créer une leçon</button>
+            <div class="lessons-intro">
+                <h2>Leçons</h2>
+                <p>Crée et organise les révisions de tes enfants.</p>
+            </div>
+            <div class="lesson-create-actions" role="group" aria-label="Créer dans Leçons">
+                <button class="lesson-action" id="tab-quiz-ajout" type="button">
+                    <span class="lesson-disc quiz-disc" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h11a2 2 0 0 1 2 2v3M5 4v15a1 1 0 0 0 1 1h5M5 4h-1m4 5h6m-6 4h3m5 4h6m-3-3v6"/></svg></span>
+                    <span>Créer un QUIZy</span>
+                </button>
+                <button class="lesson-action" id="lesson-enquete" type="button" aria-controls="enquete-maker" aria-expanded="false">
+                    <span class="lesson-disc enquete-disc" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5m-9.5-12v5m-2.5-2.5h5"/></svg></span>
+                    <span>Créer une enquête QUIZy</span>
+                </button>
+                <button class="lesson-action" id="lesson-discipline" type="button" aria-controls="discipline-tools" aria-expanded="false" hidden>
+                    <span class="lesson-disc discipline-disc" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm9 3v6m-3-3h6"/></svg></span>
+                    <span>Créer une discipline</span>
+                </button>
             </div>
             <div class="status" id="quizlist-status" role="status"></div>
-            <div id="enquete-status" role="status"></div>
-            <section id="enquete-admin" aria-label="QUIZy Enquête"></section>
-            <details id="discipline-tools" class="discipline-tools admin-block" hidden>
-                <summary>➕ Créer une discipline</summary>
+            <p class="lesson-announcement" id="enquete-status" role="status"></p>
+            <section class="lesson-tool" id="enquete-maker" aria-label="Nouvelle enquête QUIZy" hidden></section>
+            <section id="discipline-tools" class="lesson-tool discipline-tools admin-block" aria-labelledby="discipline-tool-title" hidden>
+                <h3 id="discipline-tool-title">Nouvelle discipline</h3>
                 <form id="discipline-form">
                     <label for="discipline-name">Nom de la discipline</label>
                     <input id="discipline-name" required maxlength="60" placeholder="Ex. : Mathématiques">
                     <button type="submit" class="btn small admin-only">Créer la discipline</button>
-                    <p class="hint">Pour ranger une leçon, ouvre « Gérer » et choisis sa discipline.</p>
                 </form>
+                <p class="hint">Pour classer un QUIZy, ouvre « Gérer » sur sa fiche.</p>
                 <div id="discipline-list"></div>
-            </details>
+            </section>
+            <h3 class="lesson-library-title">Bibliothèque</h3>
             <!-- Parties repliables (repliées sur téléphone, ouvertes sur ordinateur, état retenu sur l'appareil) -->
             <section class="ls" id="my-lessons" data-ls="mes">
-                <h2 class="ls-h"><button class="ls-toggle" type="button" aria-expanded="true" aria-controls="ls-mes"><span class="ls-titre">✏️ Mes leçons</span><span class="ls-nb" id="nb-mes"></span><span class="ls-chev" aria-hidden="true">▾</span></button></h2>
+                <h2 class="ls-h"><button class="ls-toggle" type="button" aria-expanded="true" aria-controls="ls-mes"><span class="ls-titre">✏️ Mes QUIZy</span><span class="ls-nb" id="nb-mes"></span><span class="ls-chev" aria-hidden="true">▾</span></button></h2>
                 <div class="ls-corps" id="ls-mes">
                     <p class="hint">« ⚙️ Gérer » : coche qui a la leçon (enregistré tout de suite). Les cartes de chaque leçon sont créées toutes seules.</p>
                     <div id="quiz-list"></div>
+                </div>
+            </section>
+            <section class="ls" id="my-investigations" data-ls="enquetes" hidden>
+                <h2 class="ls-h"><button class="ls-toggle" type="button" aria-expanded="true" aria-controls="ls-enquetes"><span class="ls-titre">🔎 Mes enquêtes</span><span class="ls-nb" id="nb-enquetes"></span><span class="ls-chev" aria-hidden="true">▾</span></button></h2>
+                <div class="ls-corps" id="ls-enquetes">
+                    <div id="enquete-admin"></div>
+                </div>
+            </section>
+            <section class="ls" id="deck-lessons" data-ls="cartes">
+                <h2 class="ls-h"><button class="ls-toggle" type="button" aria-expanded="true" aria-controls="ls-cartes"><span class="ls-titre">🃏 Cartes en plus</span><span class="ls-nb" id="nb-cartes"></span><span class="ls-chev" aria-hidden="true">▾</span></button></h2>
+                <div class="ls-corps" id="ls-cartes">
+                    <div class="pane-head">
+                        <p class="hint">Des paquets de flashcards en plus des leçons (par exemple du vocabulaire).</p>
+                        <button class="btn small secondary" id="new-deck" type="button">➕ Créer un paquet</button>
+                    </div>
+                    <div class="status" id="decklist-status" role="status"></div>
+                    <div id="deck-list"></div>
                 </div>
             </section>
             <section class="ls" id="provided-lessons" data-ls="fournies">
@@ -774,17 +829,6 @@
                 <div class="ls-corps" id="ls-familles">
                     <p class="hint">Les leçons que les familles invitées ont créées. Donne-les à tes enfants ou partage-les avec d'autres familles (« ⚙️ Gérer »).</p>
                     <div id="family-list"></div>
-                </div>
-            </section>
-            <section class="ls" id="deck-lessons" data-ls="cartes">
-                <h2 class="ls-h"><button class="ls-toggle" type="button" aria-expanded="true" aria-controls="ls-cartes"><span class="ls-titre">🃏 Cartes en plus</span><span class="ls-nb" id="nb-cartes"></span><span class="ls-chev" aria-hidden="true">▾</span></button></h2>
-                <div class="ls-corps" id="ls-cartes">
-                    <div class="pane-head">
-                        <p class="hint">Des paquets de flashcards en plus des leçons (par exemple du vocabulaire).</p>
-                        <button class="btn small secondary" id="new-deck" type="button">➕ Créer un paquet</button>
-                    </div>
-                    <div class="status" id="decklist-status" role="status"></div>
-                    <div id="deck-list"></div>
                 </div>
             </section>
         </div>
@@ -853,7 +897,7 @@
         <div class="pane" id="pane-quiz-new" role="tabpanel" hidden>
             <section>
                 <button class="back-link" type="button" data-go="quiz-liste">← Retour aux leçons</button>
-                <h2>➕ Créer une leçon</h2>
+                <h2>➕ Créer un QUIZy</h2>
                 <div class="choices">
                     <button class="choice" id="mode-ia" type="button">
                         <span class="choice-ico" aria-hidden="true">🤖</span>
@@ -1125,7 +1169,7 @@
             document.querySelectorAll("#admin-area .status").forEach(el => { el.className = "status"; el.textContent = ""; });
             [openDetails, openLessons, openArchived, openPickers, openBuiltins].forEach(set => set.clear());
             openDisciplines.clear();
-            $("discipline-tools").open = false;
+            showLessonTool(null);
             $("discipline-form").reset();
             activeQuizzes = null;
             $("enquete-status").textContent = "";
@@ -1168,11 +1212,25 @@
             $("menu-export").hidden = !owner;
             $("menu-ux").hidden = !owner;
             $("admin-color-key").hidden = !owner;
-            $("discipline-tools").hidden = !owner;
+            $("lesson-discipline").hidden = !owner;
+            if (!owner && !$("discipline-tools").hidden) showLessonTool(null);
             renderDisciplineList();
-            if (window.QuizyEnquete) window.QuizyEnquete.admin($("enquete-admin"), DATA, {
+            const investigations = DATA.enquetes || [];
+            $("my-investigations").hidden = !investigations.length;
+            $("nb-enquetes").textContent = investigations.length;
+            if (window.QuizyEnquete) window.QuizyEnquete.admin($("enquete-admin"), $("enquete-maker"), DATA, {
                 rpc: (fn, ...args) => server(fn, pw(), ...args),
-                reload: async msg => { await reload(); $("enquete-status").textContent = msg; },
+                reload: async (msg, created) => {
+                    await reload();
+                    $("enquete-status").textContent = msg;
+                    if (created) {
+                        showLessonTool(null);
+                        const group = $("my-investigations").querySelector(".ls-toggle");
+                        if (group.getAttribute("aria-expanded") !== "true") group.click();
+                        group.focus();
+                        group.scrollIntoView({ block: "nearest" });
+                    }
+                },
                 pourBoxes, pourValues, pourText
             });
             if (!owner && !$("pane-parents").hidden) go("programmes");
@@ -2111,8 +2169,8 @@
             button.disabled = false;
             if (saved) {
                 form.reset();
-                $("discipline-tools").open = false;
-                $("discipline-tools").querySelector("summary").focus();
+                showLessonTool(null);
+                $("lesson-discipline").focus();
             }
         });
 
@@ -2140,7 +2198,7 @@
 
         function renderQuizList() {
             $("quiz-list").replaceChildren(...(DATA.quizzes.length ? disciplineRows("mes", DATA.quizzes, "quiz")
-                : [h("p", { class: "empty" }, "Aucune leçon créée pour l'instant : « ➕ Créer une leçon ».")]));
+                : [h("p", { class: "empty" }, "Aucune leçon créée pour l'instant : « Créer un QUIZy ».")]));
             $("nb-mes").textContent = DATA.quizzes.length;
             // 3e partie : seulement pour l'administrateur principal
             const fam = DATA.moi.owner ? (DATA.leconsFamilles || []) : [];
@@ -2163,7 +2221,7 @@
             $("builtin-hint").textContent = DATA.moi.owner
                 ? "Les leçons de QUIZy. « ⚙️ Gérer » : coche tes enfants et les familles avec qui la partager."
                 : (n ? "Les leçons que l'administrateur a partagées avec ta famille : coche ceux de tes enfants qui les ont."
-                    : "L'administrateur ne t'a encore partagé aucune leçon. Tu peux créer les tiennes : « ➕ Créer une leçon ».");
+                    : "L'administrateur ne t'a encore partagé aucune leçon. Tu peux créer les tiennes : « Créer un QUIZy ».");
         }
         // Parties repliables : repliées sur téléphone, ouvertes sur ordinateur ; le choix est retenu sur l'appareil
         const LS_KEY = "quizy-lecons-ouvertes";
@@ -2675,7 +2733,7 @@
                 return h("label", { class: "pick-item", "data-quiz": q.id }, cb, (q.emoji || "📘") + " " + q.titre);
             };
             box.append(h("p", { class: "hint", style: "margin:0 0 4px" }, "Coche les leçons de " + s.pseudo + " (enregistré tout de suite) :"));
-            if (DATA.quizzes.length) box.append(h("div", { class: "pick-group" }, "✏️ Mes leçons"), ...DATA.quizzes.map(q => item("quiz", q)));
+            if (DATA.quizzes.length) box.append(h("div", { class: "pick-group" }, "✏️ Mes QUIZy"), ...DATA.quizzes.map(q => item("quiz", q)));
             box.append(h("div", { class: "pick-group" }, "🏛️ Leçons fournies"), ...DATA.builtins.map(q => item("builtin", q)), msg);
             return box;
         }
@@ -3161,7 +3219,17 @@ ${UX_STYLES}` }
         // ---------- événements ----------
         NAV.forEach(t => $("tab-" + t).addEventListener("click", () => go(t)));
         $("tab-eleve-ajout").addEventListener("click", () => { resetStudentForm(); $("student-status").className = "status"; go("eleve-ajout"); });
-        $("tab-quiz-ajout").addEventListener("click", () => go("quiz-new"));
+        function showLessonTool(selected) {
+            for (const [trigger, panel] of [["lesson-enquete", "enquete-maker"], ["lesson-discipline", "discipline-tools"]]) {
+                const shown = panel === selected && !$(trigger).hidden;
+                $(panel).hidden = !shown;
+                $(trigger).setAttribute("aria-expanded", String(shown));
+                if (shown) $(panel).scrollIntoView({ block: "nearest" });
+            }
+        }
+        $("tab-quiz-ajout").addEventListener("click", () => { showLessonTool(null); go("quiz-new"); });
+        $("lesson-enquete").addEventListener("click", () => showLessonTool($("enquete-maker").hidden ? "enquete-maker" : null));
+        $("lesson-discipline").addEventListener("click", () => showLessonTool($("discipline-tools").hidden ? "discipline-tools" : null));
         $("mode-manual").addEventListener("click", () => { resetQuizForm(); $("quiz-status").className = "status"; go("quiz-ajout"); });
         $("mode-ia").addEventListener("click", () => startAi());
         $("ia-count").addEventListener("click", e => { const b = e.target.closest("button[data-n]"); if (b) { AI.count = Number(b.dataset.n); saveAiPrefs(); renderAiSettings(); } });
