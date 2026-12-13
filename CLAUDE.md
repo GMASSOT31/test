@@ -21,7 +21,7 @@ Passation vérifiée le 26 novembre 2026 (main `d0cb05e`, production `38a3b32f`)
 | Dépôt GitHub | https://github.com/GMASSOT31/test |
 | Dossier de l'application | `cloudflare/` (sources à modifier : `cloudflare/source/`, `cloudflare/static/`, `cloudflare/src/`, `cloudflare/theme/`) |
 | Branche principale | `main` (branche par défaut, vérifié) |
-| Branche de production | Déploiement manuel avec Wrangler depuis main après fusion. Version vérifiée le 25 novembre : 38a3b32f-2d90-4a67-9072-416a86d6d71b à 100 %, PR nº 70 (00e051e). Les deux pages publiques correspondent à la compilation. |
+| Branche de production | `publication-quizy` déclenche le workflow GitHub Actions (Wrangler ciblé sur `quizy`). Version vérifiée le 25 novembre : 38a3b32f-2d90-4a67-9072-416a86d6d71b à 100 %, PR nº 70 (00e051e). Les deux pages publiques correspondent à la compilation. |
 | Site public | https://quizy.gabriel-massot31.workers.dev (élève `/`, parents `/parents`, installation `/installer`) |
 | Hébergeur | Cloudflare Workers, offre gratuite |
 | Projet | Worker **`quizy`** (`cloudflare/wrangler.toml`), compte Cloudflare `f4ec7fb04d7a99f9e990a5396cf4319d`, sous-domaine `gabriel-massot31.workers.dev` |
@@ -31,7 +31,7 @@ Passation vérifiée le 26 novembre 2026 (main `d0cb05e`, production `38a3b32f`)
 
 Autres éléments du même compte, **sans rapport avec QUIZy** (ne pas toucher) : Worker `appely`, projets Pages `suivy`, `tuby`,
 `corvee`. Les projets Supabase du compte (Zoo de Lecture, Suivy, CRM C2e, Claudine) ne servent pas à QUIZy (aucune référence
-dans le code). Pas de domaine personnalisé, pas de liaison Git « Workers Builds » (vérifié : aucun déclencheur).
+dans le code). Pas de domaine personnalisé. Pas de liaison Git « Workers Builds » : la publication utilise le workflow GitHub Actions dédié.
 
 Ancienne version Google Apps Script : figée, toujours en ligne. Voir [l’historique de migration](docs/MIGRATION-CLOUDFLARE.md). Ses données
 (propriétés du script Google) sont **distinctes** de celles de Cloudflare (importées une fois à l'installation, puis séparées).
@@ -157,8 +157,7 @@ npx wrangler deployments list           # versions en ligne (lecture)
   `tests/harness.js` : `makeWorldCf()`, `install(ctx, world, {profils, installation, auto})`, `page()`, `login()`.
   Dans Codex, le script de l’environnement définit les chemins du cache de Playwright et de la configuration Wrangler sous /workspace/.quizy-cache/. Les suites de séance utilisent une horloge de journée dans le harnais.
   Les suites commençant par `// cible: cloudflare` ne tournent que pour Cloudflare.
-- Mise en ligne : **seulement** `wrangler deploy` (manuel). Ni un push ni une fusion sur `main` ne déploient QUIZy
-  (une fusion relance seulement GitHub Pages, sans effet sur QUIZy).
+- Mise en ligne, après feu vert : avance en fast-forward **`publication-quizy` vers le dernier `main` testé et validé**. Le workflow `Publier QUIZy` compile, déploie le seul Worker `quizy` et compare les fichiers servis au build. Un push ou une fusion sur `main` seul ne publie pas. La branche de publication n’accepte que des commits déjà fusionnés et vérifiés ; jamais de force push ni de test sur la vraie base.
 - Après déploiement : vérifier en ligne que `/`, `/parents` répondent 200 et les fichiers touchés (sans se connecter avec un
   vrai compte sauf accord).
 
@@ -178,7 +177,7 @@ npx wrangler deployments list           # versions en ligne (lecture)
   `git status` avant de commencer ; en cas de conflit, intégrer les deux intentions, sinon demander à l'utilisateur.
 - **Avant la fusion** : intégrer le dernier `main` (`git fetch origin && git merge origin/main` ou rebase de sa propre branche),
   puis relancer la construction, la suite du parcours concerné et `node tests/run-all.cjs`.
-- **Un seul déploiement à la fois**, depuis `main` à jour après fusion (sinon on écrase en ligne le travail de l'autre).
+- **Un seul déploiement à la fois**, après fusion depuis le dernier `main` testé. Utiliser uniquement la branche `publication-quizy` pour déclencher la publication approuvée ; attendre le résultat du workflow et ne jamais y pousser une branche de travail.
 - Mettre à jour **ce fichier** (et `docs/LOGIQUE-APP.md` si règle métier) quand une modification change une règle métier,
   le back-end, les données ou le déploiement. Pas de copie de ces informations dans `AGENTS.md`.
 - Commits et PR en français ; pas de secret ni de donnée personnelle dans les commits, la doc ou les journaux.
@@ -190,3 +189,7 @@ npx wrangler deployments list           # versions en ligne (lecture)
 - Le serveur valide le dossier avant création. Aperçu jouable avant enregistrement ; une enquête créée est cachée jusqu’à attribution à un ou plusieurs enfants de la même famille. Une tuile dédiée apparaît dans « Mes leçons », même quand l’élève n’a aucun quiz classique attribué.
 - Stockage séparé `enquete_<id>` dans `props`, avec le mécanisme de découpe et la sauvegarde existants ; aucune migration. `getStudentEnquete` et `checkEnqueteVerdict` revérifient famille, attribution et visibilité de la source. Une session sur invitation ne reçoit jamais les enquêtes. Aucun signal, score ou progression de quiz n’est écrit par le jeu.
 - Test de bout en bout : `QUIZY_TARGET=cloudflare node tests/47-enquete.js`. Toujours tester la création, l’attribution et la résolution uniquement avec des comptes fictifs locaux.
+
+
+## 12. Accès de publication limité
+L’environnement GitHub `quizy-production` n’autorise que la branche `publication-quizy` et aucun tag. Son secret `QUIZY_WORKER_DEPLOY_TOKEN` est un jeton de compte Cloudflare « Individual Workers Editor » restreint à **quizy** uniquement. Il est injecté seulement lors du déploiement. Ne pas réutiliser les identifiants d’autres Workers, ne pas créer de jeton global et ne jamais demander ni afficher sa valeur. Pour diagnostiquer, lire le résultat dans GitHub Actions puis vérifier les pages publiques ; ne pas se connecter avec de vrais comptes pour tester. Le site classique Apps Script et le stockage Durable Object ne sont pas modifiés par la configuration GitHub.
