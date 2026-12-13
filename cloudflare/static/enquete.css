@@ -1,0 +1,33 @@
+.qe { --qe-ink:#263359; --qe-edge:#dfe3f4; --qe-tint:#f5f4ff; --qe-accent:#414e98; margin-block:1.15rem; overflow-wrap:anywhere; }
+.qe [hidden] { display:none !important; }
+.qe button { min-height:42px; white-space:normal; }
+.qe details > summary { cursor:pointer; padding:.7rem 0; font-weight:800; }
+.qe .qe-card { padding:.28rem .95rem .7rem; border:1px solid var(--qe-edge); border-radius:1rem; background:#fff; color:var(--qe-ink); min-width:0; }
+.qe .qe-card p,.qe .qe-card blockquote { margin:.5rem 0; }
+.qe blockquote { border-inline-start:3px solid #8277bd; padding:.3rem .6rem; }
+.qe .qe-card .btn { margin-block:.3rem; }
+.qe .qe-tiles,.qe .qe-panels { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 255px),1fr)); gap:.8rem; }
+.qe .qe-tiles { margin-top:.85rem; }
+.qe .qe-tile { border-top:4px solid #8277bd; padding:.8rem 1rem; }
+.qe h2,.qe h3,.qe h4 { margin:.25rem 0 .45rem; }
+.qe .qe-form { display:grid; gap:.95rem; padding:.45rem 0; }
+.qe .qe-form label { display:grid; gap:.45rem; font-weight:700; margin-bottom:.55rem; }
+.qe .qe-form textarea,.qe .qe-form select { width:100%; min-width:0; }
+.qe .qe-form textarea { resize:vertical; }
+.qe .qe-form .btn + .btn,.qe .qe-finale .btn + .btn { margin-inline-start:.35rem; }
+.qe-status { margin:.5rem 0; min-height:1em; }
+.qe-status:empty { display:none; }
+.qe .qe-head { display:flex; gap:.8rem; align-items:center; justify-content:space-between; margin-bottom:1rem; flex-wrap:wrap; }
+.qe .qe-pill { display:inline-block; padding:.4rem .8rem; border-radius:2rem; background:#e9e7fa; color:#36316b; font-weight:800; }
+.qe .qe-intro { padding:clamp(.9rem, 3vw, 1.65rem); background:#eaeafa; color:var(--qe-ink); border:1px solid var(--qe-edge); border-radius:1rem; margin-bottom:1rem; }
+.qe .qe-kicker { font-weight:800; margin:0 0 .35rem; }
+.qe .qe-panels section { min-width:0; }
+.qe .qe-panels .qe-card { margin-bottom:.5rem; }
+.qe .qe-clue { border-inline-start:4px solid #e8a94b!important; }
+.qe [aria-pressed=true] { outline:2px solid #414e98; background:#e9e7fa; color:#231e51; }
+.qe .qe-verdict { background:#f7f6fc; color:var(--qe-ink); padding:1rem; border-radius:.9rem; margin-top:.75rem; }
+.qe .qe-solved,.qe .qe-finale { background:#e6f4ec; border:1px solid #84bc9e; }
+.qe .qe-finale li { margin-block:.45rem; }
+.qe .qe-solved { animation:qe-reveal .4s ease-out; }
+@keyframes qe-reveal { from { transform:scale(.985); } to { transform:none; } }
+@media (prefers-reduced-motion:reduce) { .qe .qe-solved { animation:none; } }

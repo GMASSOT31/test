@@ -309,3 +309,8 @@ Les fonctions finissant par `_` sont internes. Écritures sous **verrou** (une �
 5. Jours calés sur Europe/Paris.
 6. Séparation stricte élèves / familles.
 7. Compiler et lancer les suites Cloudflare avant toute mise en ligne. Le bilan vérifié figure dans [docs/REPRISE.md](REPRISE.md).
+
+## QUIZy Enquête
+Une enquête est un contenu secondaire, attaché à un quiz source mais indépendant de son attribution et de sa progression. Le parent part d’un quiz visible, copie le prompt prérempli (énoncés, corrections et explications), puis importe un dossier JSON qu’il peut relire et jouer en aperçu. Aucun envoi automatique à un service d’IA. Le format version 1 accepte jusqu’à quatre scènes ; chacune doit citer des numéros de questions existants et contenir trois témoins, trois indices, un témoignage à réfuter et une preuve unique. Le parent vérifie le fond avant d’attribuer.
+
+Le dossier n’apparaît que pour les enfants cochés de la famille créatrice, tant que la source est accessible à celle-ci. Une mauvaise combinaison témoin/preuve donne un indice de jeu et permet de réessayer ; la bonne combinaison affiche l’explication, puis le jeu continue. Pas de chronomètre ni d’impact sur la révision espacée. Retirer un destinataire ou supprimer le dossier ne change ni les réponses ni la progression du quiz. La suppression d’un élève retire son attribution ; supprimer la famille supprime également ses enquêtes.

@@ -184,3 +184,9 @@ npx wrangler deployments list           # versions en ligne (lecture)
 - Commits et PR en français ; pas de secret ni de donnée personnelle dans les commits, la doc ou les journaux.
 
 À chaque passation, consigner le dernier commit, la PR, les tests, la publication et la prochaine action dans [docs/REPRISE.md](docs/REPRISE.md) ou dans la PR en cours.
+
+## 11. QUIZy Enquête
+- Parents → Leçons → « Créer une enquête à partir d’un QUIZy ». Le prompt reprend les énoncés/corrections d’une leçon visible, sans noms d’élèves, identifiants, images ni liens. L’IA externe renvoie le dossier JSON ; pas d’API d’IA, pas d’abonnement ni de clé supplémentaire.
+- Le serveur valide le dossier avant création. Aperçu jouable avant enregistrement ; une enquête créée est cachée jusqu’à attribution à un ou plusieurs enfants de la même famille. Une tuile dédiée apparaît dans « Mes leçons », même quand l’élève n’a aucun quiz classique attribué.
+- Stockage séparé `enquete_<id>` dans `props`, avec le mécanisme de découpe et la sauvegarde existants ; aucune migration. `getStudentEnquete` et `checkEnqueteVerdict` revérifient famille, attribution et visibilité de la source. Une session sur invitation ne reçoit jamais les enquêtes. Aucun signal, score ou progression de quiz n’est écrit par le jeu.
+- Test de bout en bout : `QUIZY_TARGET=cloudflare node tests/47-enquete.js`. Toujours tester la création, l’attribution et la résolution uniquement avec des comptes fictifs locaux.

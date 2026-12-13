@@ -94,6 +94,12 @@ function getStudentData(classe, pseudo, pin) {
     srs: srs,
     now: Date.now()
   };
+  if (!st.quiz) {
+    var enquetes = enqueteListStudent_(st);
+    if (enquetes.length) data.enquetes = enquetes.map(function (d) {
+      return { id: d.id, titre: d.titre, sourceTitre: d.sourceTitre, nombre: d.scenes.length };
+    });
+  }
   if (st.quiz) data.guest = { parentCode: st.parentUsed ? '' : guestParentCode_(st.id, pin), helpful: st.helpful };
   return data;
 }
@@ -522,6 +528,8 @@ function adminData(cred) {
     progress: progress,
     now: Date.now()
   };
+  var enquetes = list_(ENQUETE_PREFIX).filter(ownedBy_(me));
+  if (enquetes.length) res.enquetes = enquetes.map(function (d) { return withPourOf_(d, ids); });
   if (me.owner) {
     var classification = lessonClassification_(props);
     if (classification.disciplines.length) res.lessonClassification = classification;
@@ -989,6 +997,7 @@ function deleteFamily(cred, parentId) {
   students_().filter(function (s) { return s.fam === p.id; }).forEach(function (s) { deleteStudentCore_(s.id); });
   list_(QUIZ_PREFIX).filter(function (q) { return q.fam === p.id; }).forEach(function (q) { delItem_(store, QUIZ_PREFIX, q.id); deleteProgress_('all', q.id); });
   list_(DECK_PREFIX).filter(function (d) { return d.fam === p.id; }).forEach(function (d) { delItem_(store, DECK_PREFIX, d.id); });
+  list_(ENQUETE_PREFIX).filter(function (d) { return d.fam === p.id; }).forEach(function (d) { delItem_(store, ENQUETE_PREFIX, d.id); });
   var sh = shares_();
   Object.keys(sh).forEach(function (k) {
     if (k.indexOf('q:') === 0 && !getItem_(store, QUIZ_PREFIX, k.slice(2))) { delete sh[k]; return; }   // leçon supprimée
@@ -1029,7 +1038,7 @@ function deleteStudentCore_(id) {
   var assigned = builtinAssign_();
   Object.keys(assigned).forEach(function (k) { assigned[k] = assigned[k].filter(function (x) { return x !== id; }); });
   store.setProperty(BUILTIN_ASSIGN_KEY, JSON.stringify(assigned));
-  [QUIZ_PREFIX, DECK_PREFIX].forEach(function (prefix) {
+  [QUIZ_PREFIX, DECK_PREFIX, ENQUETE_PREFIX].forEach(function (prefix) {
     list_(prefix).forEach(function (item) {
       if ((item.pour || []).indexOf(id) >= 0) {
         item.pour = item.pour.filter(function (x) { return x !== id; });
@@ -1613,4 +1622,120 @@ function slugify_(text) {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 60);
+}
+
+// QUIZy Enquête : contenu, attribution et jeu indépendants de la leçon et de sa révision espacée.
+var ENQUETE_PREFIX = 'enquete_';
+function enqueteSource_(fam, id) {
+  var sh = shares_();
+  var q = builtins_().find(function (x) { return x.id === id; });
+  if (q) return visibleBuiltin_(sh, id, fam) ? q : null;
+  q = getItem_(PropertiesService.getScriptProperties(), QUIZ_PREFIX, id);
+  return q && visibleQuiz_(sh, q, fam) ? q : null;
+}
+function enqueteSources_(id, me) {
+  if (!/^[a-z0-9-]{1,60}$/.test(String(id))) throw new Error('Choisis un quiz existant.');
+  var q = enqueteSource_(me.fam, id);
+  if (!q) throw new Error('Quiz source inaccessible.');
+  return q;
+}
+function getEnquetePromptData(cred, sourceId) {
+  var q = enqueteSources_(sourceId, checkAdmin_(cred));
+  var questions = q.questions.map(function (item, index) {
+    var answer = item.synthese ? item.modele : Array.isArray(item.champs) ?
+      item.champs.map(function (c) { return c.label + ' : ' + c.reponses.join(' / '); }).join(' ; ') :
+      Array.isArray(item.reponses) ? item.reponses.join(' / ') : (item.options || [])[item.correct];
+    return { numero: index + 1, question: item.question, reponse: answer || '', explication: item.explication || '' };
+  });
+  return { titre: q.titre, matiere: q.matiere, questions: questions };
+}
+function validateEnquete(cred, sourceId, raw) {
+  var q = enqueteSources_(sourceId, checkAdmin_(cred));
+  return cleanEnquete_(raw, q.questions.length);
+}
+function cleanEnquete_(raw, count) {
+  function field(v, max, label) {
+    if (typeof v !== 'string' || !v.trim() || v.trim().length > max) throw new Error(label + ' : texte obligatoire (max. ' + max + ' caractères).');
+    return v.trim();
+  }
+  if (!raw || typeof raw !== 'object' || raw.version !== 1 || !Array.isArray(raw.scenes) || raw.scenes.length < 1 || raw.scenes.length > 4)
+    throw new Error('Importe un dossier version 1 avec 1 à 4 scènes.');
+  return { version: 1, titre: field(raw.titre, 85, 'Titre'), scenes: raw.scenes.map(function (s, i) {
+    var label = 'Scène ' + (i + 1);
+    if (!s || !Array.isArray(s.temoins) || s.temoins.length !== 3 || !Array.isArray(s.indices) || s.indices.length !== 3)
+      throw new Error(label + ' : trois témoins et trois indices sont nécessaires.');
+    if (!Number.isInteger(s.suspect) || s.suspect < 0 || s.suspect > 2 || !Number.isInteger(s.preuve) || s.preuve < 0 || s.preuve > 2)
+      throw new Error(label + ' : suspect et preuve doivent être des numéros de 0 à 2.');
+    if (!Array.isArray(s.questions) || !s.questions.length || s.questions.length > 6 ||
+        s.questions.some(function (n) { return !Number.isInteger(n) || n < 1 || n > count; }))
+      throw new Error(label + ' : cite les numéros des questions du quiz utilisées.');
+    var temoins = s.temoins.map(function (t) {
+      return { nom: field(t && t.nom, 35, label + ' témoin'), role: field(t && t.role, 50, label + ' rôle'), replique: field(t && t.replique, 280, label + ' réplique') };
+    });
+    var indices = s.indices.map(function (d) {
+      return { titre: field(d && d.titre, 60, label + ' indice'), texte: field(d && d.texte, 260, label + ' contenu de l’indice') };
+    });
+    if (new Set(temoins.map(function (t) { return norm_(t.nom); })).size !== 3 ||
+        new Set(indices.map(function (d) { return norm_(d.titre); })).size !== 3)
+      throw new Error(label + ' : les noms des témoins et les titres des indices doivent être distincts.');
+    return { lieu: field(s.lieu, 65, label + ' lieu'), mission: field(s.mission, 300, label + ' situation'),
+      temoins: temoins, indices: indices, suspect: s.suspect, preuve: s.preuve,
+      resolution: field(s.resolution, 400, label + ' explication'), questions: Array.from(new Set(s.questions)) };
+  }) };
+}
+function saveEnquete(cred, sourceId, raw) {
+  var me = checkAdmin_(cred), q = enqueteSources_(sourceId, me);
+  var clean = cleanEnquete_(raw, q.questions.length);
+  var store = PropertiesService.getScriptProperties();
+  if (storageBytes_(store.getProperties()) > STORAGE_MAX * STORAGE_SIGNUP_LIMIT)
+    throw new Error('Il reste trop peu de place pour ajouter une enquête.');
+  clean.sourceId = q.id; clean.sourceTitre = q.titre; clean.pour = [];
+  return save_(ENQUETE_PREFIX, clean, null, me.fam, null);
+}
+function setEnqueteAccess(cred, id, pour) {
+  var me = checkAdmin_(cred), ids = familyIds_(me);
+  var st = PropertiesService.getScriptProperties(), dossier = enqueteOwned_(st, me, id);
+  if (!Array.isArray(pour) || pour.some(function (sid) { return ids.indexOf(sid) < 0; })) throw new Error('Destinataire inaccessible.');
+  if (pour.length) enqueteSources_(dossier.sourceId, me);
+  dossier.pour = Array.from(new Set(pour));
+  putItem_(st, ENQUETE_PREFIX, id, dossier);
+  return true;
+}
+function deleteEnquete(cred, id) {
+  var me = checkAdmin_(cred), st = PropertiesService.getScriptProperties();
+  enqueteOwned_(st, me, id);
+  delItem_(st, ENQUETE_PREFIX, id);
+  return true;
+}
+function enqueteOwned_(store, me, id) {
+  var d = /^[a-z0-9-]{1,60}$/.test(String(id)) ? getItem_(store, ENQUETE_PREFIX, id) : null;
+  if (!d || !ownedBy_(me)(d)) throw new Error('Enquête introuvable.');
+  return d;
+}
+function enqueteListStudent_(st) {
+  if (st.quiz) return [];
+  return list_(ENQUETE_PREFIX).filter(function (d) {
+    return (d.fam || '') === (st.fam || '') && (d.pour || []).indexOf(st.id) >= 0 && enqueteSource_(st.fam || '', d.sourceId);
+  });
+}
+function enqueteForStudent_(classe, pseudo, pin, id) {
+  var st = authStudent_(classe, pseudo, pin);
+  var d = enqueteListStudent_(st).find(function (x) { return x.id === id; });
+  if (!d) throw new Error('Cette enquête ne t’est pas attribuée.');
+  return d;
+}
+function getStudentEnquete(classe, pseudo, pin, id) {
+  var d = enqueteForStudent_(classe, pseudo, pin, id);
+  return { titre: d.titre, scenes: d.scenes.map(function (s) {
+    return { lieu: s.lieu, mission: s.mission, temoins: s.temoins, indices: s.indices };
+  }) };
+}
+function checkEnqueteVerdict(classe, pseudo, pin, id, no, suspect, preuve) {
+  var d = enqueteForStudent_(classe, pseudo, pin, id);
+  if (!Number.isInteger(no) || !d.scenes[no] || !Number.isInteger(suspect) || suspect < 0 || suspect > 2 ||
+      !Number.isInteger(preuve) || preuve < 0 || preuve > 2) throw new Error('Il faut un témoin et un indice.');
+  var s = d.scenes[no];
+  var bonTemoin = s.suspect === suspect, bonIndice = s.preuve === preuve;
+  return { ok: bonTemoin && bonIndice, bonTemoin: bonTemoin,
+    resolution: bonTemoin && bonIndice ? s.resolution : '' };
 }

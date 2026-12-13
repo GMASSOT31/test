@@ -1011,9 +1011,34 @@
             const kindKey = { apres: 0, due: 1, nouvelle: 2, decouvrir: 3, attente: 4, ancree: 5, archive: 9 }[st.kind];
             return examKey * 10 + kindKey;
         }
+        let ENQUETES = [];
+        function enqueteRpc(creds, fn, ...args) {
+            return new Promise((resolve, reject) => {
+                if (!creds || session !== creds) return reject(new Error("Reconnecte-toi pour jouer."));
+                google.script.run.withSuccessHandler(resolve).withFailureHandler(e => reject(new Error(cleanError(e))))[fn](
+                    creds.classe, creds.pseudo, creds.pin, ...args);
+            });
+        }
+        async function openEnquete(item, trigger) {
+            const creds = session;
+            const dossier = await enqueteRpc(creds, "getStudentEnquete", item.id);
+            if (session !== creds || !trigger.isConnected) return;
+            stopQuizActivity();
+            document.body.classList.add("quiz-focus");
+            const root = h("div", {});
+            content.replaceChildren(root);
+            window.QuizyEnquete.play(root, dossier,
+                (...args) => enqueteRpc(creds, "checkEnqueteVerdict", item.id, ...args),
+                () => setTab("quiz"), readingControl);
+        }
         function renderHome() {
             content.append(h("div", { class: "home-question" }, h("h2", {}, "Quelle leçon veux-tu réviser maintenant ?")));
-            if (QUIZZES.length === 0) { content.append(h("div", { class: "empty" }, "Aucune leçon pour le moment.")); return; }
+            if (window.QuizyEnquete && ENQUETES.length) {
+                const investigations = h("section", { "aria-label": "Mes enquêtes" });
+                window.QuizyEnquete.tiles(investigations, ENQUETES, openEnquete);
+                content.append(investigations);
+            }
+            if (QUIZZES.length === 0) { if (ENQUETES.length) return; content.append(h("div", { class: "empty" }, "Aucune leçon pour le moment.")); return; }
             const due = dailyTasksCount();
             const lessons = activeLessons().filter(q => dueList(q).length).length;
             content.append(due
@@ -1931,7 +1956,7 @@
         function showLogin(message) {
             document.body.classList.remove("quiz-focus");
             stopQuizActivity();
-            me = null; guestSession = null; session = null; QUIZZES = []; FLASHCARDS = []; SRS = {}; S = null; inQuiz = false;
+            me = null; guestSession = null; session = null; ENQUETES = []; QUIZZES = []; FLASHCARDS = []; SRS = {}; S = null; inQuiz = false;
             content.replaceChildren();
             document.body.classList.remove("guest-focus");
             $("guest-loading").hidden = true;
@@ -1950,6 +1975,7 @@
             me = data.student;
             guestSession = data.guest || null;
             QUIZZES = data.quizzes;
+            ENQUETES = data.enquetes || [];
             FLASHCARDS = data.decks;
             SRS = data.srs || {};
             clockSkew = data.now ? data.now - Date.now() : 0;
