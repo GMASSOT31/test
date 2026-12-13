@@ -31,3 +31,32 @@
 .qe .qe-solved { animation:qe-reveal .4s ease-out; }
 @keyframes qe-reveal { from { transform:scale(.985); } to { transform:none; } }
 @media (prefers-reduced-motion:reduce) { .qe .qe-solved { animation:none; } }
+
+/* Un petit théâtre. Les dialogues sont des sous-titres, pas des fiches à lire. */
+.qe .qe-theatre { background:radial-gradient(ellipse at 50% 12%,#424162,#1c2038 72%); color:#fff6e6; border-color:#383954; text-align:center; box-shadow:0 12px 30px #25203b28; }
+.qe .qe-theatre h2 { color:inherit; margin:.2rem 0 .65rem; }
+.qe .qe-kicker { color:inherit; }
+.qe .qe-stage { background:radial-gradient(ellipse at 50% 85%,#d09b4d44,transparent 65%),repeating-linear-gradient(90deg,transparent 0 22px,#11112518 25px 31px); border-bottom:3px solid #d5a467; border-radius:14px 14px 6px 6px; max-width:45rem; margin:auto; }
+.qe .qe-witnesses { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(.15rem,2vw,1.1rem); padding:.3rem; align-items:start; }
+.qe .qe-actor { min-width:0; color:inherit; }
+.qe .qe-actor summary { list-style:none; display:grid; justify-items:center; gap:.1rem; border-radius:.6rem; padding:.25rem .05rem; cursor:pointer; }
+.qe .qe-actor summary::-webkit-details-marker { display:none; }
+.qe .qe-actor[open] summary { background:#fff1ce22; box-shadow:inset 0 0 0 1px #e7bb72; }
+.qe .qe-actor summary small { font-size:.75rem; line-height:1.16; }
+.qe .qe-actor .btn { white-space:normal; margin:.2rem 0; padding:.42rem .25rem; font-size:.78rem; min-height:2.7rem; }
+.qe .qe-portrait { display:block; width:min(100%,7.6rem); transform-origin:50% 90%; }
+.qe .qe-portrait svg { display:block; width:100%; }
+.qe .qe-mouth { transform-box:fill-box; transform-origin:center; transform:scaleY(.25); }
+.qe .qe-speaking { animation:qe-talk .72s ease-in-out infinite; outline:2px solid #ffd790; border-radius:12px; }
+.qe .qe-speaking .qe-mouth { animation:qe-mouth .36s steps(2) infinite alternate; }
+@keyframes qe-talk { 50% { transform:translateY(-3px) rotate(1deg); } }
+@keyframes qe-mouth { to { transform:scaleY(1.1); } }
+.qe .qe-scene { max-width:39rem; margin:.55rem auto 0; min-height:4rem; border-radius:.75rem; padding:.55rem .85rem; background:#fff7e8; color:#27213d; }
+.qe .qe-scene strong { color:#78511d; }
+.qe .qe-scene p { margin:.15rem 0; }
+.qe .qe-controls { display:flex; flex-wrap:wrap; justify-content:center; gap:.4rem; margin-top:.5rem; }
+.qe .qe-controls .btn { font-size:.8rem; }
+.qe .qe-panels { grid-template-columns:1fr; }
+@media(prefers-reduced-motion:reduce) { .qe .qe-speaking,.qe .qe-speaking .qe-mouth { animation:none; } }
+.qe .btn[hidden] { display:none; }
+.qe-clue:not(:first-child) { margin-top:.4rem; }
