@@ -7,6 +7,7 @@
 //   Utilities         → SHA-256 (node:crypto), UUID, fuseau Europe/Paris (Intl)
 import { createHash } from 'node:crypto';
 import { createApp, NAMES } from './app.gen.js';
+import { DECOUVRIR_FILES } from './decouvrir.gen.js';
 
 const RealDate = Date;
 
@@ -197,6 +198,30 @@ export function createCore({ sql, env = {}, DateImpl = RealDate, testTimeZone = 
       // une figure ouverte seule dans le navigateur ne peut rien exécuter ni charger
       'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" } });
   }
+  // ---- fil (module « Découvrir ») : vidéo et affiche, servies seulement à un enfant encore autorisé ----
+  // GET /decouvrir/<fichier>?j=<jeton> : jeton éphémère donné par getDiscoverFeed, revérifié À CHAQUE requête avec le réglage
+  // actuel (une coupure par l'administrateur refuse aussitôt la suite de la vidéo). Requêtes partielles (Range) : Safari iOS
+  // ne lit pas une vidéo sans elles.
+  const dqBytes = new Map();
+  function serveDiscover(request) {
+    const url = new URL(request.url), name = url.pathname.slice('/decouvrir/'.length);
+    const f = Object.prototype.hasOwnProperty.call(DECOUVRIR_FILES, name) ? DECOUVRIR_FILES[name] : null;
+    const deny = (status, text) => new Response(text, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+    if (!f) return deny(404, 'Introuvable');
+    if (!app.discoverMediaAllowed_(url.searchParams.get('j'))) return deny(403, 'Le fil n’est pas disponible.');
+    if (!dqBytes.has(name)) dqBytes.set(name, b64.dec(f.body));
+    const all = dqBytes.get(name), size = all.length;
+    const headers = { 'content-type': f.type, 'cache-control': 'private, no-store', 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff',
+      'cross-origin-resource-policy': 'same-origin', 'content-security-policy': "default-src 'none'; sandbox" };
+    const m = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('range') || '');
+    if (m && (m[1] || m[2])) {
+      let start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2])), end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+      if (start >= size || start > end) return new Response(null, { status: 416, headers: { ...headers, 'content-range': 'bytes */' + size } });
+      const part = all.subarray(start, end + 1);
+      return new Response(request.method === 'HEAD' ? null : part, { status: 206, headers: { ...headers, 'content-range': `bytes ${start}-${end}/${size}`, 'content-length': String(part.length) } });
+    }
+    return new Response(request.method === 'HEAD' ? null : all, { headers: { ...headers, 'content-length': String(size) } });
+  }
   const allMedia = () => Object.fromEntries(sql.exec('SELECT id, type, data FROM media').toArray().map(r => [r.id, { type: r.type, data: r.data }]));
   // Fichier d'export : « medias » { id: { type, data base64 } } (absent des exports plus anciens)
   function readMedias(medias) {
@@ -291,6 +316,7 @@ export function createCore({ sql, env = {}, DateImpl = RealDate, testTimeZone = 
     const path = new URL(request.url).pathname;
     if (path === '/setup/status') return json(status());
     if (request.method === 'GET' && path.startsWith('/media/')) return serveMedia(path.slice(7));
+    if ((request.method === 'GET' || request.method === 'HEAD') && path.startsWith('/decouvrir/')) return serveDiscover(request);
     if (request.method !== 'POST') return json({ error: 'Méthode non autorisée.' }, 405);
     if (path.startsWith('/api/')) {
       const args = await body(request);
@@ -309,5 +335,5 @@ export function createCore({ sql, env = {}, DateImpl = RealDate, testTimeZone = 
     }
     return json({ error: 'Introuvable.' }, 404);
   }
-  return { app, store, cache, call, status, install, importData, counts, handle, guard, json, body, PUBLIC, uploadMedia, serveMedia };
+  return { app, store, cache, call, serveDiscover, status, install, importData, counts, handle, guard, json, body, PUBLIC, uploadMedia, serveMedia };
 }

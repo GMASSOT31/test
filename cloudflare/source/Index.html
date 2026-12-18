@@ -581,6 +581,8 @@
                 <button class="tab" role="tab" id="tab-quiz" data-tab="quiz"><span class="ico">🎓</span><span class="lbl">Mes leçons</span> <span class="count" id="count-quiz"></span></button>
                 <button class="tab" role="tab" id="tab-flashcards" data-tab="flashcards"><span class="ico">🃏</span><span class="lbl">Flashcards</span> <span class="count" id="count-flashcards"></span></button>
                 <button class="tab" role="tab" id="tab-programme" data-tab="programme"><span class="ico">📈</span><span class="lbl">Mes progrès</span> <span class="count" id="count-programme"></span></button>
+                <!-- « Fil » : affiché seulement si le serveur l'autorise pour cet enfant (getStudentData → decouvrir) -->
+                <button class="tab" role="tab" id="tab-decouvrir" data-tab="decouvrir" hidden><span class="ico">✨</span><span class="lbl">Fil</span></button>
             </nav>
             <main class="content" id="content" role="tabpanel"></main>
         </div>
@@ -989,13 +991,16 @@
             renderList();
         }
         function renderList() {
+            stopDecouvrir();
             document.body.classList.remove("quiz-focus");
             stopQuizActivity();
             inQuiz = false;
             document.body.classList.remove("guest-focus");
             content.replaceChildren();
             updateCounts();
+            if (activeTab !== "decouvrir" && location.hash === "#decouvrir") history.replaceState(null, "", location.pathname + location.search);
             if (activeTab === "quiz") renderHome();
+            else if (activeTab === "decouvrir") renderDecouvrir();
             else if (activeTab === "programme") renderProgres();
             else renderFlashcards();
         }
@@ -1011,6 +1016,81 @@
             const kindKey = { apres: 0, due: 1, nouvelle: 2, decouvrir: 3, attente: 4, ancree: 5, archive: 9 }[st.kind];
             return examKey * 10 + kindKey;
         }
+        // ---------------- Fil (module « Découvrir ») ----------------
+        // Le serveur décide seul : l'onglet n'apparaît que si getStudentData renvoie decouvrir, le catalogue n'arrive que par
+        // getDiscoverFeed (revérifié) et chaque fichier vidéo passe par /decouvrir/ (jeton revérifié). Toutes les 20 s, au retour
+        // sur l'appli et à la moindre erreur de vidéo, la page redemande l'état : si le fil a été coupé, la vidéo s'arrête,
+        // le fil est démonté et l'enfant revient à « Mes leçons ». Rien n'est gardé sur l'appareil.
+        let DECOUVRIR = false, discover = null, discoverGen = 0, discoverTimer = null, discoverMemo = { index: 0, themes: null };
+        function setDecouvrirTab(on) { DECOUVRIR = !!on; $("tab-decouvrir").hidden = !DECOUVRIR; }
+        function stopDecouvrir() {
+            discoverGen++;
+            clearInterval(discoverTimer); discoverTimer = null;
+            if (discover) { discoverMemo = { index: discover.current, themes: discover.selected }; discover.destroy(); discover = null; }
+            document.body.classList.remove("decouvrir-on");
+        }
+        function fitDecouvrir(root) {
+            if (!root.isConnected) return;
+            const bar = document.querySelector(".sidebar"), fixedBar = bar && getComputedStyle(bar).position === "fixed";
+            const top = root.getBoundingClientRect().top + window.scrollY;
+            root.style.height = Math.max(320, window.innerHeight - top - (fixedBar ? bar.offsetHeight : 0)) + "px";
+        }
+        function decouvrirCoupe() {
+            setDecouvrirTab(false);
+            setTab("quiz");
+            discoverMemo = { index: 0, themes: null };
+            content.prepend(h("div", { class: "daily done", role: "status", id: "fil-coupe" }, h("div", { class: "daily-txt" },
+                h("strong", {}, "Le fil n’est plus disponible"), h("span", {}, "Tes leçons sont toujours là."))));
+        }
+        function checkDecouvrir() {
+            const creds = session, gen = discoverGen;
+            if (!creds || !hasServer) return;
+            google.script.run.withSuccessHandler(ok => { if (gen === discoverGen && session === creds && !ok) decouvrirCoupe(); })
+                .withFailureHandler(() => { /* réseau : on réessaiera */ })
+                .discoverStatus(creds.classe, creds.pseudo, creds.pin);
+        }
+        function decouvrirResume() {
+            const order = QUIZZES.slice().sort((a, b) => lessonRank(a) - lessonRank(b)).filter(lessonOpen);
+            return { due: dailyTasksCount(), lessons: order.slice(0, 3).map(q => ({ id: q.id, titre: q.titre, emoji: q.emoji, due: dueList(q).length })) };
+        }
+        function renderDecouvrir() {
+            if (!DECOUVRIR || !window.QuizyDecouvrir || !session || guestSession) { activeTab = "quiz"; return setTab("quiz"); }
+            document.body.classList.add("decouvrir-on");
+            history.replaceState(null, "", location.pathname + location.search + "#decouvrir");
+            const creds = session, gen = ++discoverGen;
+            const root = h("div", { class: "qd-root" }, h("p", { class: "qd-loading", role: "status" }, "Chargement du fil…"));
+            content.append(root);
+            google.script.run
+                .withSuccessHandler(feed => {
+                    if (gen !== discoverGen || session !== creds) return;
+                    fitDecouvrir(root);
+                    discover = window.QuizyDecouvrir.mount(root, {
+                        feed, startIndex: discoverMemo.index, themes: discoverMemo.themes,
+                        quizysSummary: decouvrirResume,
+                        onOpenLessons: () => setTab("quiz"),
+                        onOpenLesson: id => { const q = QUIZZES.find(x => x.id === id); setTab("quiz"); if (q) openLesson(q); },
+                        onMediaError: checkDecouvrir
+                    });
+                    fitDecouvrir(root);
+                })
+                .withFailureHandler(err => {
+                    if (gen !== discoverGen) return;
+                    if (/fil n’est pas disponible/.test(cleanError(err))) return decouvrirCoupe();
+                    root.replaceChildren(h("p", { class: "qd-error", role: "alert" }, "Impossible de charger le fil pour le moment."),
+                        h("p", { class: "qd-error" }, h("button", { class: "btn", type: "button", onclick: () => setTab("decouvrir") }, "Réessayer")));
+                })
+                .getDiscoverFeed(creds.classe, creds.pseudo, creds.pin);
+            discoverTimer = setInterval(checkDecouvrir, 20000);
+        }
+        window.addEventListener("resize", () => { const r = document.querySelector(".qd-root"); if (r && discover) fitDecouvrir(r); });
+        document.addEventListener("visibilitychange", () => { if (!document.hidden && discover) checkDecouvrir(); });
+        // lien direct #decouvrir alors que l'appli est déjà ouverte : le serveur a déjà dit si le fil est permis
+        window.addEventListener("hashchange", () => {
+            if (location.hash !== "#decouvrir" || !session || activeTab === "decouvrir") return;
+            if (DECOUVRIR && !inQuiz) setTab("decouvrir");
+            else history.replaceState(null, "", location.pathname + location.search);
+        });
+
         let ENQUETES = [];
         function enqueteRpc(creds, fn, ...args) {
             return new Promise((resolve, reject) => {
@@ -1956,6 +2036,7 @@
         function showLogin(message) {
             document.body.classList.remove("quiz-focus");
             stopQuizActivity();
+            stopDecouvrir(); setDecouvrirTab(false); discoverMemo = { index: 0, themes: null };
             me = null; guestSession = null; session = null; ENQUETES = []; QUIZZES = []; FLASHCARDS = []; SRS = {}; S = null; inQuiz = false;
             content.replaceChildren();
             document.body.classList.remove("guest-focus");
@@ -1987,7 +2068,11 @@
             $("app").hidden = false;
             $("whoami-name").textContent = "👤 " + me.pseudo + " · " + me.classe;
             if (window.rvStreakFor) window.rvStreakFor(me.id);
-            setTab("quiz");
+            setDecouvrirTab(!!data.decouvrir && !guestSession);
+            const askedFil = location.hash === "#decouvrir";
+            setTab(askedFil && DECOUVRIR ? "decouvrir" : "quiz");
+            if (askedFil && !DECOUVRIR) content.prepend(h("div", { class: "daily done", role: "status" }, h("div", { class: "daily-txt" },
+                h("strong", {}, "Le fil n’est pas disponible"), h("span", {}, "Voici tes leçons."))));
             if (guestSession && QUIZZES.length) openLesson(QUIZZES[0]);
             // profil mémorisé (mis à jour si le prénom a changé) — jamais le PIN
             if (PROFILS && !guestSession) PROFILS.memoriser({ role: "eleve", id: me.id, nom: me.pseudo, pseudo: me.pseudo, classe: me.classe });

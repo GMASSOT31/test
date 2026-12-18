@@ -4,3 +4,4 @@ src/app.gen.js
 .wrangler/
 .dev.vars
 src/files.gen.js
+src/decouvrir.gen.js

@@ -40,7 +40,7 @@ jobs:
         run: |
           bin=$(mktemp)
           trap 'rm -f "$bin"' EXIT
-          for pair in "parents:parents.html" ":index.html" "enquete.js:enquete.js"; do
+          for pair in "parents:parents.html" ":index.html" "enquete.js:enquete.js" "decouvrir.js:decouvrir.js"; do
             route=${pair%%:*}
             file=${pair#*:}
             ok=0
@@ -53,3 +53,15 @@ jobs:
             done
             test "$ok" = 1 || { echo "La version en ligne ne correspond pas au build : /$route"; exit 1; }
           done
+      - name: Vérifier que le fil reste fermé aux anonymes
+        run: |
+          base=https://quizy.gabriel-massot31.workers.dev
+          code=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 "$base/decouvrir/tir-courbe.mp4")
+          echo "Vidéo du fil sans jeton : $code"
+          test "$code" = 403 || { echo "La vidéo du fil doit être refusée sans jeton"; exit 1; }
+          code=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 10 "$base/tir-courbe.mp4")
+          echo "Vidéo hors route protégée : $code"
+          test "$code" = 404 || { echo "La vidéo du fil ne doit pas être publique"; exit 1; }
+          body=$(curl --silent --show-error --fail --max-time 10 -X POST -H 'content-type: application/json' --data '["","",""]' "$base/api/getDiscoverFeed")
+          echo "Catalogue sans identifiants : $body"
+          echo "$body" | grep -q '"error"' || { echo "Le catalogue du fil doit être refusé sans identifiants"; exit 1; }

@@ -314,3 +314,23 @@ Les fonctions finissant par `_` sont internes. Écritures sous **verrou** (une �
 Une enquête est un contenu secondaire, attaché à un quiz source mais indépendant de son attribution et de sa progression. Le parent part d’un quiz visible, copie le prompt prérempli (énoncés, corrections et explications), puis importe un dossier JSON qu’il peut relire et jouer en aperçu. Aucun envoi automatique à un service d’IA. Le format version 1 accepte jusqu’à quatre scènes ; chacune doit citer des numéros de questions existants et contenir trois témoins, trois indices, un témoignage à réfuter et une preuve unique. Le parent vérifie le fond avant d’attribuer.
 
 Le dossier n’apparaît que pour les enfants cochés de la famille créatrice, tant que la source est accessible à celle-ci. Une mauvaise combinaison témoin/preuve donne un indice de jeu et permet de réessayer ; la bonne combinaison affiche l’explication, puis le jeu continue. Pas de chronomètre ni d’impact sur la révision espacée. Retirer un destinataire ou supprimer le dossier ne change ni les réponses ni la progression du quiz. La suppression d’un élève retire son attribution ; supprimer la famille supprime également ses enquêtes.
+
+## Fil (module interne « Découvrir »)
+Nom visible : **« Fil »** (onglet élève « ✨ Fil », réglage « Activer le fil »). Les identifiants internes gardent `decouvrir` / `discover`.
+Fil vertical plein écran, une carte à la fois : fiches originales QUIZy (moteur, hors-jeu, rap), une animation vidéo originale
+locale (coup franc), deux mini-jeux « Anticipe la courbe » et une carte « Tes leçons » qui ouvre les vraies leçons de l’enfant.
+Aucun lecteur, lien ni appel tiers ; ni réponse, ni score, ni historique enregistrés (le mini-quiz se corrige dans la page).
+
+- **Réglage** : propriété `discover_access` = `{ on, eleves: [ids], maj }`. Absente = coupé (état au déploiement).
+  `setDiscoverAccess(cred, on, eleves)` / `getDiscoverSettings(cred)` : `ownerOnly_`, et seulement des enfants de la famille
+  de l’administrateur principal (`fam` vide). Un parent invité ne voit ni ne règle rien. Inclus dans la sauvegarde.
+- **Règle d’accès** (`discoverAllowed_`) : élève authentifié, pas une invitation, famille de l’administrateur principal,
+  `on` vrai **et** enfant coché. Supprimer un enfant le retire de la liste.
+- **Contrôles serveur** : `getStudentData` ne renvoie `decouvrir: true` que dans ce cas ; `getDiscoverFeed` renvoie le
+  catalogue (dans `Code.gs`) et un jeton aléatoire (cache, 2 h) ; `discoverStatus` dit si l’accès tient toujours.
+  Vidéo et affiche : `GET /decouvrir/<fichier>?j=<jeton>` (`src/core.js`), jeton **et** réglage revérifiés à chaque requête,
+  réponses partielles (Range) pour Safari, `no-store`. Les fichiers sont dans `cloudflare/decouvrir/`, jamais dans `public/`.
+- **Coupure** : la page revérifie toutes les 20 s, au retour sur l’appli et à toute erreur vidéo ; si le fil est coupé, la vidéo
+  s’arrête, le fil est démonté, l’onglet disparaît et l’enfant revient à « Mes leçons ». Un lien `#decouvrir` non autorisé
+  mène aussi à « Mes leçons ». Aucune autorisation n’est lue dans le stockage du navigateur.
+- Tests : suite 48 (`tests/48-fil.js`).

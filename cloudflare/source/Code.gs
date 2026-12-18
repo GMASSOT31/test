@@ -100,6 +100,8 @@ function getStudentData(classe, pseudo, pin) {
       return { id: d.id, titre: d.titre, sourceTitre: d.sourceTitre, nombre: d.scenes.length };
     });
   }
+  // Fil (Découvrir) : seulement si l'administrateur principal l'a ouvert pour cet enfant (jamais pour un invité)
+  if (!st.quiz && discoverAllowed_(st)) data.decouvrir = true;
   if (st.quiz) data.guest = { parentCode: st.parentUsed ? '' : guestParentCode_(st.id, pin), helpful: st.helpful };
   return data;
 }
@@ -1035,6 +1037,12 @@ function deleteStudentCore_(id) {
   store.deleteProperty(STUDENT_PREFIX + id);
   CacheService.getScriptCache().remove('quiz-visible|' + id);
   deleteProgress_(id, 'all');
+  // un futur enfant qui reprendrait le même identifiant n'hérite pas de l'accès au fil
+  var fil = discoverConfig_();
+  if (fil.eleves.indexOf(id) >= 0) {
+    fil.eleves = fil.eleves.filter(function (x) { return x !== id; });
+    store.setProperty(DISCOVER_KEY, JSON.stringify(fil));
+  }
   var assigned = builtinAssign_();
   Object.keys(assigned).forEach(function (k) { assigned[k] = assigned[k].filter(function (x) { return x !== id; }); });
   store.setProperty(BUILTIN_ASSIGN_KEY, JSON.stringify(assigned));
@@ -1739,3 +1747,89 @@ function checkEnqueteVerdict(classe, pseudo, pin, id, no, suspect, preuve) {
   return { ok: bonTemoin && bonIndice, bonTemoin: bonTemoin,
     resolution: bonTemoin && bonIndice ? s.resolution : '' };
 }
+
+// ---------------- Fil (module « Découvrir ») ----------------
+// Nom visible : « Fil ». Coupé par défaut (aucune propriété = coupé). Seul l'administrateur principal l'ouvre, et seulement
+// pour des enfants de SA famille (fam ''). Jamais pour une invitation, jamais pour une famille invitée. Tout est revérifié
+// côté serveur à chaque appel : catalogue, état, et chaque fichier vidéo (route /decouvrir/ servie par src/core.js).
+// Aucun suivi : ni historique, ni score, ni réponse enregistrés. Seul un jeton éphémère (cache, 2 h) relie la vidéo à l'enfant.
+var DISCOVER_KEY = 'discover_access';
+var DISCOVER_TOKEN_SECONDS = 7200;
+function discoverConfig_() {
+  var c = parseJson_(PropertiesService.getScriptProperties().getProperty(DISCOVER_KEY)) || {};
+  return { on: c.on === true, eleves: Array.isArray(c.eleves) ? c.eleves.filter(function (x) { return typeof x === 'string'; }) : [], maj: Number(c.maj) || 0 };
+}
+function discoverAllowed_(st) {
+  if (!st || st.quiz || (st.fam || '') !== '' || !st.id) return false;
+  var c = discoverConfig_();
+  return c.on && c.eleves.indexOf(st.id) >= 0;
+}
+function discoverSettings_(me) {
+  var c = discoverConfig_();
+  return { on: c.on, eleves: onlyIds_(c.eleves, familyIds_(me)), maj: c.maj };
+}
+function getDiscoverSettings(cred) { return discoverSettings_(ownerOnly_(cred)); }
+function setDiscoverAccess(cred, on, eleves) {
+  var me = ownerOnly_(cred), ids = familyIds_(me);
+  if (typeof on !== 'boolean' || !Array.isArray(eleves) || eleves.length > MAX_STUDENTS) throw new Error('Réglage du fil invalide.');
+  if (eleves.some(function (id) { return ids.indexOf(id) < 0; })) throw new Error('Enfant inaccessible.');
+  var clean = Array.from(new Set(eleves));
+  PropertiesService.getScriptProperties().setProperty(DISCOVER_KEY, JSON.stringify({ on: on, eleves: clean, maj: Date.now() }));
+  return discoverSettings_(me);
+}
+function discoverStudent_(classe, pseudo, pin) {
+  var st = authStudent_(classe, pseudo, pin);
+  if (!discoverAllowed_(st)) throw new Error('Le fil n’est pas disponible pour toi.');
+  return st;
+}
+// État du fil pour l'enfant connecté (vérifié régulièrement par la page pour couper la vidéo et revenir aux leçons)
+function discoverStatus(classe, pseudo, pin) { return discoverAllowed_(authStudent_(classe, pseudo, pin)); }
+function getDiscoverFeed(classe, pseudo, pin) {
+  var st = discoverStudent_(classe, pseudo, pin);
+  var jeton = Utilities.getUuid().replace(/-/g, '').toLowerCase();
+  CacheService.getScriptCache().put('decouvrir-jeton|' + jeton, st.id, DISCOVER_TOKEN_SECONDS);
+  var url = function (f) { return '/decouvrir/' + f + '?j=' + jeton; };
+  return { themes: DISCOVER_CATALOG_.themes, cards: DISCOVER_CATALOG_.cards.map(function (c) {
+    var o = JSON.parse(JSON.stringify(c));
+    if (o.media) o.media = { webm: url(o.media.webm), mp4: url(o.media.mp4), poster: url(o.media.poster) };
+    return o;
+  }) };
+}
+// Appelé par src/core.js pour chaque fichier vidéo : le jeton doit être valide ET l'enfant toujours autorisé
+function discoverMediaAllowed_(jeton) {
+  if (!/^[0-9a-f]{32}$/.test(String(jeton || ''))) return false;
+  var id = CacheService.getScriptCache().get('decouvrir-jeton|' + jeton);
+  if (!id) return false;
+  return discoverAllowed_(students_().filter(function (s) { return s.id === id; })[0]);
+}
+// Catalogue du fil : créations originales QUIZy uniquement (fiches, animation locale, mini-jeux). Aucun lecteur ni lien tiers.
+var DISCOVER_CATALOG_ = {
+  themes: [{ id: 'foot', label: 'Foot' }, { id: 'voitures', label: 'Voitures' }, { id: 'rap', label: 'Rap' }],
+  cards: [
+    { id: 'voitures-piston', kind: 'fiche', theme: 'voitures', title: 'Dans le moteur, une explosion fait tourner les roues', credit: 'Fiche QUIZy',
+      lesson: 'Dans un moteur à essence, un mélange d’air et de carburant brûle dans le cylindre et pousse le piston. Ce va-et-vient est transformé en rotation par le vilebrequin, et c’est cette rotation qui finit par entraîner les roues.',
+      question: { prompt: 'À quoi sert le mouvement du piston ?', choices: ['À refroidir le moteur', 'À transformer la poussée des gaz en un mouvement qui fera tourner les roues', 'À stocker l’essence avant qu’elle brûle'], answer: 1,
+        explanation: 'Les gaz chauds poussent le piston ; le vilebrequin change ce va-et-vient en rotation. Le refroidissement et le réservoir, ce sont d’autres pièces.' } },
+    { id: 'foot-tir-courbe', kind: 'video', theme: 'foot', title: 'Le coup franc qui contourne le mur', credit: 'Animation originale QUIZy',
+      media: { webm: 'tir-courbe.webm', mp4: 'tir-courbe.mp4', poster: 'tir-courbe-poster.jpg' },
+      lesson: 'Frappé avec de l’effet, le ballon tourne sur lui-même. L’air est dévié d’un côté et pousse le ballon de l’autre : c’est l’effet Magnus, qui courbe sa trajectoire autour du mur.',
+      question: { prompt: 'Pourquoi le ballon change-t-il de direction en l’air ?', choices: ['Parce que le vent souffle toujours vers le but', 'Parce qu’il tourne sur lui-même et que l’air le pousse sur le côté', 'Parce qu’il rebondit sur le mur'], answer: 1,
+        explanation: 'La rotation du ballon crée une différence de pression de chaque côté : c’est l’effet Magnus. Plus il tourne vite, plus la courbe est forte.' } },
+    { id: 'foot-jeu-viseur', kind: 'game', theme: 'foot', title: 'Anticipe la courbe', credit: 'Mini-jeu QUIZy',
+      lesson: 'Regarde le début de la trajectoire et l’effet du ballon, puis place ton viseur là où il va franchir la ligne de but.',
+      game: { shots: [{ c: [40, 160], e: [118] }, { c: [262, 150], e: [200] }, { c: [-10, 140], e: [92] }] } },
+    { id: 'mes-lecons', kind: 'quizys', theme: null, title: 'Tes leçons t’attendent', credit: 'QUIZy',
+      lesson: 'Tu reviendras ici, à cette carte, quand tu auras fini.' },
+    { id: 'foot-hors-jeu', kind: 'fiche', theme: 'foot', title: 'Hors-jeu : tout se joue à l’instant de la passe', credit: 'Fiche QUIZy',
+      lesson: 'Un attaquant est hors-jeu s’il est plus près du but adverse que le ballon et que l’avant-dernier défenseur. Ce qui compte, c’est sa position au moment où un coéquipier joue le ballon, pas au moment où il le reçoit.',
+      question: { prompt: 'Quand Lina fait sa passe, Maé est pile à hauteur de l’avant-dernier défenseur. Elle file ensuite et reçoit le ballon seule derrière la défense. Hors-jeu ?', choices: ['Non : à l’instant de la passe, elle était à hauteur', 'Oui : elle reçoit le ballon derrière la défense', 'Oui : on regarde sa position quand elle contrôle'], answer: 0,
+        explanation: 'On fige l’image au moment où Lina touche le ballon. À cet instant, Maé est à hauteur, donc pas en position de hors-jeu. Sa course après la passe ne change rien.' } },
+    { id: 'rap-paroles-rythme', kind: 'fiche', theme: 'rap', title: 'Le rap, c’est d’abord des mots qui tombent en rythme', credit: 'Fiche QUIZy',
+      lesson: 'Le rap, ce sont des paroles dites en rythme sur une musique, le beat. Un morceau sans aucune parole n’est pas du rap, même s’il en a le son ; et les rappeurs jouent souvent avec les rimes, ces sons qui reviennent en fin de vers.',
+      question: { prompt: 'Lequel de ces morceaux est du rap ?', choices: ['Un beat entraînant, sans aucune parole', 'Une mélodie au piano, seule', 'Un texte dit en rythme sur un beat, avec des rimes'], answer: 2,
+        explanation: 'Sans paroles rythmées, c’est un instrumental. Le rap, c’est la voix qui pose un texte sur le beat, souvent en faisant rimer « micro » et « tempo ».' } },
+    { id: 'foot-jeu-coup-franc', kind: 'game', theme: 'foot', title: 'Coup franc : encore plus d’effet', credit: 'Mini-jeu QUIZy',
+      lesson: 'Même principe, mais les ballons tournent plus vite : la courbe s’accentue à la fin. Vise un peu plus loin que ce que tu vois au départ.',
+      game: { shots: [{ c: [-60, 170], e: [150] }, { c: [330, 120], e: [96] }, { c: [-40, 110], e: [226] }] } }
+  ]
+};

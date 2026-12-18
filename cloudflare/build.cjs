@@ -66,7 +66,9 @@ function head(manifest, title) {
     <script src="/profils.js"></script>
     <script src="/installation.js"></script>
     <link rel="stylesheet" href="/enquete.css">
-    <script src="/enquete.js"></script>`;
+    <script src="/enquete.js"></script>${manifest === 'manifest.webmanifest' ? `
+    <link rel="stylesheet" href="/decouvrir.css">
+    <script src="/decouvrir.js"></script>` : ''}`;
 }
 let eleve = applyTheme(read('Index.html'), 'eleve');
 eleve = replaceOnce(eleve, '<title>QUIZy</title>', head('manifest.webmanifest', 'QUIZy'), 'titre de la page élève');
@@ -118,4 +120,9 @@ files['/index.html'].invitationPreview = sharePreview({
   image: 'quizy-apercu-invitation.png',
   alt: 'QUIZy. À toi de jouer ! Deux cartes illustrées, avec un point d’interrogation et une coche.',
 });
+// ---------- médias du fil (module « Découvrir ») : PAS dans public/ ; servis seulement par la route protégée /decouvrir/ ----------
+const DQ = path.join(ROOT, 'decouvrir'), DQ_MIME = { webm: 'video/webm', mp4: 'video/mp4', jpg: 'image/jpeg' };
+const dq = {};
+for (const f of fs.readdirSync(DQ).sort()) dq[f] = { type: DQ_MIME[f.split('.').pop()] || 'application/octet-stream', body: fs.readFileSync(path.join(DQ, f)).toString('base64') };
+fs.writeFileSync(path.join(ROOT, 'src', 'decouvrir.gen.js'), '// FICHIER GÉNÉRÉ par build.cjs (contenu de decouvrir/) : ne pas modifier à la main.\nexport const DECOUVRIR_FILES = ' + JSON.stringify(dq) + ';\n');
 fs.writeFileSync(path.join(ROOT, 'src', 'files.gen.js'), '// FICHIER GÉNÉRÉ par build.cjs (contenu de public/) : ne pas modifier à la main.\nexport const FILES = ' + JSON.stringify(files) + ';\n');

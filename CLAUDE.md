@@ -107,6 +107,7 @@ Fonctions client dans `cloudflare/source/Index.html` (élève) et `cloudflare/so
 | Profils « Qui es-tu ? » | `static/profils.js` | — (navigateur seul) | localStorage `profiles` | — | 32 |
 | Installer l'appli (PWA) | `static/installation.js`, `static/sw.js`, manifestes | — | localStorage `quizy-installation` | — | 36 |
 | Images des questions | Éditeur : bloc « 🖼️ Images » de chaque question (`imageSlot`, `prepareImage` : JPEG ≤ 1600 px) ; IA : champ « illustration » (figure SVG → image, sinon suggestion, `resolveIllustrations`) ; élève : `questionImage()` (énoncé, correction, carte, agrandissement) | `POST /media/upload`, `GET /media/<id>` (`src/core.js`) ; `validateImage_` (`Code.gs`) ; export `backupData` + `medias`, import | table `media`, `quiz_*` | envoi : `checkAdmin_` ; lecture : identifiant aléatoire non devinable, CSP `sandbox` ; SVG sans script, lien ni ressource extérieure ; 1,2 Mo par image, 400 Mo au total ; **nettoyage automatique** dès qu'un envoi atteint 90 % : inutilisées les plus anciennes, puis utilisées les plus anciennes, jusqu'à 80 % (`makeRoom`, images de moins de 24 h non enregistrées en dernier) | 39, 46 |
+| Fil (module interne « Découvrir ») | `Index.html` onglet « ✨ Fil » (`renderDecouvrir`, `static/decouvrir.js`) ; parents : menu 👤 → ✨ Fil (`admin.html`, `#fil-panel`) | `getDiscoverFeed`, `discoverStatus`, `setDiscoverAccess`, `getDiscoverSettings` ; vidéo `GET /decouvrir/<fichier>?j=<jeton>` (`src/core.js`) | `discover_access`, cache `decouvrir-jeton|` ; fichiers `cloudflare/decouvrir/` (hors `public/`) | `ownerOnly_` pour le réglage ; élève de la famille de l’administrateur principal, coché, fil activé ; jamais les invitations | 48 |
 | Quiz intégré illustré « Poker ALL IN » | `Index.html` `questionContent()` : questions `a1100001`…`a1100020` du quiz `poker-all-in` → image `static/poker-all-in-01…20.png` | données dans `source/Contenu.gs` (`BUILTIN_QUIZZES`) | `builtin_assign` | comme les autres leçons intégrées | 37 |
 
 ⚠️ **Import** (`/setup/import`) **remplace toutes les données** (et les images si le fichier en contient) : jamais en production sans accord explicite.
@@ -122,7 +123,7 @@ Dès l’ouverture d’une leçon, le lecteur masque la navigation et utilise to
 ## 6. Versionné dans Git / configuré ailleurs
 - **Dans Git** : tout le code (`cloudflare/source`, `static`, `src/{worker,core,router,assets}.js`, `theme`, `build.cjs`,
   `wrangler.toml`, `package*.json`), les tests (`tests/`), la doc.
-- **Généré, non versionné** (`cloudflare/.gitignore`) : `public/`, `src/app.gen.js`, `src/files.gen.js`, `node_modules/`,
+- **Généré, non versionné** (`cloudflare/.gitignore`) : `public/`, `src/app.gen.js`, `src/files.gen.js`, `src/decouvrir.gen.js`, `node_modules/`,
   `.wrangler/`, `.dev.vars`.
 - **Uniquement côté Cloudflare** : secrets du Worker, contenu de la base (Durable Object), historique des déploiements,
   journaux (observability activée), sous-domaine workers.dev.
@@ -198,3 +199,10 @@ L’environnement GitHub `quizy-production` n’autorise que la branche `publica
 Le même lecteur est utilisé par l’élève et dans l’aperçu Parents. Il illustre les trois témoins avec des acteurs vectoriels récurrents (Alma, Basile, Nour) et conserve les noms des anciens dossiers. Le prompt demande de reprendre ces trois noms dans leur ordre fixe ; l’ordre affiché reste mélangé. La mission, les répliques, les indices et le verdict sont lus via la synthèse vocale de l’appareil si disponible, avec sous-titres, geste de relance et son désactivable. Les animations liées à la parole respectent la préférence de mouvement réduit. Le format importé, les attributions et les progressions sont inchangés.
 
 Dans l’onglet Leçons, « Créer un QUIZy » ouvre le choix de méthode habituel, « Créer une enquête QUIZy » ouvre l’import à partir d’un QUIZy, et « Créer une discipline » reste réservé à l’administrateur principal. La bibliothèque place les créations du foyer avant le catalogue ; créer une enquête ouvre automatiquement « Mes enquêtes » pour faciliter l’attribution.
+
+## 13. Fil (module interne « Découvrir »)
+Nom visible « Fil » uniquement. Coupé par défaut ; seul l’administrateur principal l’active (Espace parents → menu 👤 → ✨ Fil →
+« Activer le fil » + enfants cochés de sa famille). Contrôle serveur complet : onglet, catalogue, état et chaque fichier vidéo.
+Pas de YouTube ni de contenu tiers, pas de collecte. Détail : `docs/LOGIQUE-APP.md` (section Fil). Test : `QUIZY_TARGET=cloudflare node tests/48-fil.js`.
+Le workflow de publication vérifie aussi en ligne que la vidéo du fil et son catalogue sont refusés sans identifiants.
+
