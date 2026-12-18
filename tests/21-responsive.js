@@ -30,7 +30,7 @@ w.run('saveStudent', PW, { classe: '5B', pseudo: 'Léo', pin: '1234' }); w.run('
       ok(okk, `${width}px · ${what} : atteignable, pas caché par la barre du bas`);
     };
     await fits('accueil (révision du jour, leçons, barre du bas)', '.daily, .card, .sidebar .tab');
-    ok(width >= 700 || ((await p.locator('.sidebar .tab').count()) === 4 && new Set(await p.locator('.sidebar .tab').evaluateAll(l => l.map(e => Math.round(e.getBoundingClientRect().top)))).size === 1), `${width}px · les 4 onglets sur une seule ligne`);
+    ok(width >= 700 || ((await p.locator('.sidebar .tab:not([hidden])').count()) === 4 && new Set(await p.locator('.sidebar .tab:not([hidden])').evaluateAll(l => l.map(e => Math.round(e.getBoundingClientRect().top)))).size === 1), `${width}px · les 4 onglets sur une seule ligne`);
     await p.locator('.card.lecon', { hasText: 'Zootopia' }).click();
     await fits('première ouverture (date du contrôle)', '.choice, .setup .btn, .setup input');
     await p.locator('.choice', { hasText: 'Demain' }).first().click(); await p.locator('.choice.wide', { hasText: 'Non' }).click();

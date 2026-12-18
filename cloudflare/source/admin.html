@@ -405,6 +405,18 @@
         .menu-item:hover, .menu-item:focus-visible { background: #f4f6ff; outline: none; }
         .menu-who { padding: 6px 12px 8px; font-size: .8rem; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); margin-bottom: 4px; white-space: nowrap; }
         .pw-panel { margin-bottom: 20px; }
+        .fil-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+        .fil-lbl { font-weight: 800; color: var(--navy); }
+        .fil-switch { flex: none; position: relative; width: 58px; height: 44px; border: 0; background: none; padding: 0; cursor: pointer; }
+        .fil-switch span { position: absolute; left: 0; right: 0; top: 7px; height: 30px; border-radius: 15px; background: #c9ccdc; transition: background .15s; }
+        .fil-switch span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: left .15s; }
+        .fil-switch[aria-checked="true"] span { background: #16a34a; }
+        .fil-switch[aria-checked="true"] span::after { left: 31px; }
+        .fil-switch:disabled { opacity: .5; cursor: wait; }
+        .fil-kids { border: 0; padding: 10px 0 0; margin: 0; }
+        .fil-kids legend { font-weight: 800; color: var(--navy); padding: 0; }
+        .fil-kid { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; }
+        .fil-kid input { width: 22px; height: 22px; margin: 0; }
         /* Inscription d'une famille (page de connexion) */
         .signup { max-width: 640px; margin: 16px auto; }
         .link-btn { background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
@@ -597,6 +609,7 @@
             <div class="acct-menu" id="acct-menu" hidden>
                 <div class="menu-who" id="acct-who"></div>
                 <button class="menu-item admin-only" id="menu-parents" type="button" hidden>👪 Familles invitées</button>
+                <button class="menu-item admin-only" id="menu-fil" type="button" hidden>✨ Fil</button>
                 <button class="menu-item admin-only" id="menu-export" type="button" hidden>💾 Exporter toutes les données</button>
                 <button class="menu-item" id="change-pw" type="button">🔑 Changer le mot de passe</button>
                 <button class="menu-item admin-only" id="menu-ux" type="button" hidden>🧭 Parcours UX</button>
@@ -681,6 +694,21 @@
                 <button class="btn secondary" id="export-copy" type="button">📋 Copier le contenu</button>
             </div>
             <div class="status" id="export-status" role="status"></div>
+        </section>
+        <!-- Fil (module interne « Découvrir ») : administrateur principal seulement, pour les enfants de sa famille -->
+        <section class="pw-panel fil-panel" id="fil-panel" hidden>
+            <button class="back-link" type="button" id="fil-close">✕ Fermer</button>
+            <h2>✨ Fil</h2>
+            <p class="hint">Un fil de cartes courtes (fiches, vidéo QUIZy, mini-jeux) qui mène aussi aux leçons. Aucun lecteur ni lien extérieur, rien n'est enregistré. Il n'apparaît que pour les enfants cochés, et seulement quand l'interrupteur est activé. Le couper l'arrête aussitôt : l'enfant revient à ses leçons, sa progression est conservée.</p>
+            <div class="fil-row">
+                <span class="fil-lbl" id="fil-switch-lbl">Activer le fil</span>
+                <button type="button" class="fil-switch" id="fil-switch" role="switch" aria-checked="false" aria-labelledby="fil-switch-lbl"><span aria-hidden="true"></span></button>
+            </div>
+            <fieldset class="fil-kids" id="fil-kids">
+                <legend>Enfants qui voient le fil</legend>
+                <div id="fil-kids-list"></div>
+            </fieldset>
+            <div class="status" id="fil-status" role="status"></div>
         </section>
         <!-- Parcours UX (administrateur principal) : diagrammes Mermaid du parcours de l'enfant et du parent -->
         <section class="pw-panel ux-panel" id="ux-panel" hidden>
@@ -1165,6 +1193,7 @@
             showPwPanel(false);
             showExportPanel(false);
             showUxPanel(false);
+            showFilPanel(false);
             // rien de la session précédente ne doit rester visible (un autre parent peut se connecter sur cet appareil)
             document.querySelectorAll("#admin-area .status").forEach(el => { el.className = "status"; el.textContent = ""; });
             [openDetails, openLessons, openArchived, openPickers, openBuiltins].forEach(set => set.clear());
@@ -1210,6 +1239,8 @@
             $("acct-who").textContent = owner ? "👤 " + DATA.moi.pseudo + " · administrateur" : "👤 " + DATA.moi.pseudo + " · " + DATA.moi.famille;
             $("menu-parents").hidden = !owner;
             $("menu-export").hidden = !owner;
+            $("menu-fil").hidden = !owner;
+            if (!owner) showFilPanel(false); else if (!$("fil-panel").hidden && DATA.decouvrir) renderFil();
             $("menu-ux").hidden = !owner;
             $("admin-color-key").hidden = !owner;
             $("lesson-discipline").hidden = !owner;
@@ -2831,6 +2862,56 @@
             $("acct-menu").hidden = !open;
             $("acct-btn").setAttribute("aria-expanded", String(open));
         }
+        // ---------- Fil (administrateur principal) : réglage enregistré et vérifié par le serveur (setDiscoverAccess) ----------
+        function showFilPanel(open) {
+            $("fil-panel").hidden = !open;
+            if (!open) { $("fil-status").className = "status"; $("fil-status").textContent = ""; }
+        }
+        function filState() { return DATA.decouvrir || { on: false, eleves: [] }; }
+        function renderFil() {
+            const st = filState();
+            $("fil-switch").setAttribute("aria-checked", String(!!st.on));
+            const list = $("fil-kids-list");
+            list.replaceChildren(...(DATA.students.length ? DATA.students.map(s => h("label", { class: "fil-kid" },
+                h("input", Object.assign({ type: "checkbox", value: s.id, class: "fil-kid-box" }, st.eleves.includes(s.id) ? { checked: "" } : {})),
+                s.pseudo + " · " + s.classe)) : [h("p", { class: "hint" }, "Aucun enfant pour l'instant (onglet Enfants).")]));
+        }
+        async function openFil() {
+            showPwPanel(false); showExportPanel(false); showUxPanel(false);
+            showFilPanel(true);
+            $("fil-switch").disabled = true;
+            $("fil-kids-list").replaceChildren();
+            showStatus($("fil-status"), "info", "Chargement…");
+            $("fil-panel").scrollIntoView({ block: "start" });
+            try {
+                DATA.decouvrir = await server("getDiscoverSettings", pw());
+                $("fil-status").className = "status"; $("fil-status").textContent = "";
+                $("fil-switch").disabled = false;
+                renderFil();
+            } catch (e) { showStatus($("fil-status"), "err", e.message); }
+        }
+        async function saveFil(on, eleves) {
+            const status = $("fil-status");
+            $("fil-switch").disabled = true;
+            document.querySelectorAll(".fil-kid-box").forEach(b => { b.disabled = true; });
+            showStatus(status, "info", "Enregistrement…");
+            try {
+                DATA.decouvrir = await server("setDiscoverAccess", pw(), on, eleves);
+                const n = DATA.decouvrir.eleves.length;
+                showStatus(status, "ok", !DATA.decouvrir.on ? "Fil coupé pour tous les enfants." :
+                    n ? "Fil activé pour " + n + (n > 1 ? " enfants." : " enfant.") : "Fil activé, mais aucun enfant n'est coché : personne ne le voit.");
+            } catch (e) {
+                showStatus(status, "err", e.message);
+            }
+            $("fil-switch").disabled = false;
+            renderFil();
+        }
+        $("fil-switch").addEventListener("click", () => saveFil($("fil-switch").getAttribute("aria-checked") !== "true", filState().eleves));
+        $("fil-kids-list").addEventListener("change", () => saveFil(filState().on, [...document.querySelectorAll(".fil-kid-box:checked")].map(b => b.value)));
+        $("fil-close").addEventListener("click", () => showFilPanel(false));
+        $("menu-fil").addEventListener("click", () => { closeMenu(); openFil(); });
+        ["menu-parents", "menu-export", "change-pw", "menu-ux"].forEach(id => $(id).addEventListener("click", () => showFilPanel(false)));
+
         // ---------- export de toutes les données (administrateur principal) ----------
         let EXPORT = null;   // { name, text } : fichier prêt à enregistrer
         function showExportPanel(open) {
