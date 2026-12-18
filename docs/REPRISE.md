@@ -2,6 +2,20 @@
 
 Passation entre Claude Code et Codex. [CLAUDE.md](../CLAUDE.md) décrit le dépôt, les accès et les commandes. [LOGIQUE-APP.md](LOGIQUE-APP.md) décrit les règles métier. [PARCOURS-V3.md](PARCOURS-V3.md) résume la révision espacée. [MIGRATION-CLOUDFLARE.md](MIGRATION-CLOUDFLARE.md) conserve l’historique du transfert.
 
+## État vérifié le 18 décembre 2026 (Fil)
+
+| Élément | État |
+|---|---|
+| Dernier main | 04f5675, fusion de la [PR nº 78](https://github.com/GMASSOT31/test/pull/78) : « Fil » élève (module Découvrir), coupé par défaut |
+| Production | Worker quizy, version b98cc98d-aafd-44e0-8048-cd3349fd8a8b, publiée le 18 décembre depuis 04f5675 par le workflow « Publier QUIZy » ([exécution](https://github.com/GMASSOT31/test/actions/runs/50239206305)) |
+| Version de retour arrière | 32d66df4-1075-4f6e-9eb2-157cb36e5d97 (ad82a5f, PR nº 77) |
+| Vérification en ligne (workflow) | `/`, `/parents`, `enquete.js`, `decouvrir.js` identiques au build ; vidéo du fil sans jeton 403 ; `/tir-courbe.mp4` 404 ; catalogue sans identifiants refusé. Aucun compte réel utilisé |
+| Tests | 48-fil : 80 contrôles, 0 échec ; suite complète : 44/45 suites vertes. 33-partage-familles échoue déjà à l’identique sur ad82a5f, avant le fil (7 contrôles de l’onglet Leçons) |
+| Fil | Désactivé (aucune propriété `discover_access`). Activation par l’administrateur principal : Espace parents → menu 👤 → ✨ Fil → « Activer le fil » + enfants cochés |
+
+**Prochaine action** : corriger la suite 33 (onglet Leçons de la PR nº 77) ou l’adapter ; retour de Gaby sur l’essai du fil.
+Nom visible décidé par l’utilisateur : « Fil » (pas « Découvrir », pas « Scroll »). Pas de YouTube ni de contenu tiers tant que la protection et la présence d’un adulte ne sont pas vérifiées.
+
 ## État vérifié le 26 novembre 2026
 
 | Élément | État |
