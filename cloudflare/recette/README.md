@@ -86,3 +86,9 @@ Conserver seulement un code anonyme, la matière, le prétest, les durées paren
 | Cloisonnement | Attribution hors famille et ajout de contrôle par un autre parent refusés. Autre enfant sans accès au contrôle. |
 | Blanc | Nouvelle banque, reprise de tentative, rejet du doublon, seconde soumission idempotente et question ouverte sans crédit automatique. |
 | Persistance | Export des fixtures, installation dans une seconde base en mémoire, réouverture et comparaison de la leçon, des preuves, du bilan et du contrôle en cours. |
+
+## Non-régression finale
+
+Le 24 décembre 2026, sur une copie isolée du code applicatif 30ba501, la commande complète se termine avec le code 1. [44 suites vertes sur 45, 1 249 contrôles](suites.txt). Seule la suite 33-partage-familles échoue. Ses sept échecs de présentation de la bibliothèque sont [strictement identiques à ceux reproduits sur 7f12547](avant-33.txt). Aucun test historique n'a été modifié. Les suites 09, 28 et 31, qui ont connu des échecs intermédiaires, passent sur la dernière exécution, comme les profils, les invitations, les images, les cartes, Enquête et Fil. La suite 31 a exercé Wrangler local et SQLite avec un répertoire de configuration inscriptible.
+
+Le dernier contrôle de main confirme 7f12547. Les commits après 30ba501 concernent exclusivement les tests et la passation. Conformément au périmètre demandé, les changements et la documentation de cette branche restent dans cloudflare/. Répercuter la référence à ce document dans les guides racine lors d'une mise à jour documentaire autorisée.

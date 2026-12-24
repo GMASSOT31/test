@@ -1,0 +1,7 @@
+ECHEC administrateur : 4 parties : ✏️ Mes QUIZy · 🃏 Cartes en plus · 🏛️ Leçons fournies · 👪 Leçons créées par les familles
+ECHEC téléphone : toutes les parties repliées (titres seulement)
+ECHEC nombre de leçons de chaque partie : 0, 13, 1, 0
+ECHEC boutons de partie : 48 px au moins, reliés à leur contenu (aria-controls)
+ECHEC famille : 3 parties (pas de « Leçons créées par les familles ») ; Leçons fournies : 2
+ECHEC Dupont : Mes leçons 1, Leçons fournies 1 (Byzance partagée)
+ECHEC ordinateur : parties ouvertes par défaut

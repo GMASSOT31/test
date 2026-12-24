@@ -1,0 +1,53 @@
+✓ [cloudflare] 01-serveur-comptes.js : 40 contrôles
+✓ [cloudflare] 02-srs-serveur.js : 53 contrôles
+✓ [cloudflare] 03-eleve-connexion.js : 42 contrôles
+✓ [cloudflare] 04-admin-onglets.js : 57 contrôles
+✓ [cloudflare] 05-banniere-serie.js : 19 contrôles
+✓ [cloudflare] 06-quiz-musique.js : 32 contrôles
+✓ [cloudflare] 07-admin-champs-lien.js : 26 contrôles
+✓ [cloudflare] 08-admin-suivi.js : 33 contrôles
+✓ [cloudflare] 09-eleve-pannes-reseau.js : 9 contrôles
+✓ [cloudflare] 11-modifier-questions.js : 46 contrôles
+✓ [cloudflare] 12-seances.js : 39 contrôles
+✓ [cloudflare] 13-passage-automatique.js : 9 contrôles
+✓ [cloudflare] 14-mes-progres.js : 14 contrôles
+✓ [cloudflare] 15-flashcards-generees.js : 9 contrôles
+✓ [cloudflare] 16-telephone.js : 10 contrôles
+✓ [cloudflare] 17-quiz-anglais-animaux.js : 8 contrôles
+✓ [cloudflare] 19-flashcards-libres.js : 19 contrôles
+✓ [cloudflare] 21-responsive.js : 63 contrôles
+✓ [cloudflare] 22-quiz-histoire-revolution.js : 6 contrôles
+✓ [cloudflare] 23-quiz-techno-5e.js : 6 contrôles
+✓ [cloudflare] 24-physique-5e.js : 12 contrôles
+✓ [cloudflare] 25-familles.js : 50 contrôles
+✓ [cloudflare] 26-admin-familles.js : 37 contrôles
+✓ [cloudflare] 27-creation-ia.js : 41 contrôles
+✓ [cloudflare] 28-export-donnees.js : 15 contrôles
+✓ [cloudflare] 29-import-cloudflare.js : 48 contrôles
+✓ [cloudflare] 30-fuseau-paris.js : 18 contrôles
+✓ [cloudflare] 31-cloudflare-http.js : 32 contrôles
+✓ [cloudflare] 32-profils.js : 40 contrôles
+✗ [cloudflare] 33-partage-familles.js : 7 échec(s), code 1
+ECHEC administrateur : 4 parties : ✏️ Mes QUIZy · 🃏 Cartes en plus · 🏛️ Leçons fournies · 👪 Leçons créées par les familles
+ECHEC téléphone : toutes les parties repliées (titres seulement)
+ECHEC nombre de leçons de chaque partie : 0, 13, 1, 0
+ECHEC boutons de partie : 48 px au moins, reliés à leur contenu (aria-controls)
+ECHEC famille : 3 parties (pas de « Leçons créées par les familles ») ; Leçons fournies : 2
+ECHEC Dupont : Mes leçons 1, Leçons fournies 1 (Byzance partagée)
+ECHEC ordinateur : parties ouvertes par défaut
+✓ [cloudflare] 34-parcours-ux.js : 18 contrôles
+✓ [cloudflare] 35-questions-synthese.js : 34 contrôles
+✓ [cloudflare] 36-installation.js : 44 contrôles
+✓ [cloudflare] 37-poker-all-in.js : 74 contrôles
+✓ [cloudflare] 38-quiz-invitation.js : 19 contrôles
+✓ [cloudflare] 39-disciplines-lecons.js : 19 contrôles
+✓ [cloudflare] 39-images-questions.js : 40 contrôles
+✓ [cloudflare] 40-lecture-audio.js : 7 contrôles
+✓ [cloudflare] 41-quiz-en-cours.js : 8 contrôles
+✓ [cloudflare] 43-horaires-revision.js : 7 contrôles
+✓ [cloudflare] 44-quiz-immersif.js : 13 contrôles
+✓ [cloudflare] 45-connexion-reseau.js : 4 contrôles
+✓ [cloudflare] 46-nettoyage-images.js : 13 contrôles
+✓ [cloudflare] 47-enquete.js : 5 contrôles
+✓ [cloudflare] 48-fil.js : 80 contrôles
+== cloudflare : 45 suites, 1249 contrôles ==
