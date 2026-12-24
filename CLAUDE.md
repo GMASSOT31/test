@@ -206,3 +206,11 @@ Nom visible « Fil » uniquement. Coupé par défaut ; seul l’administrateur p
 Pas de YouTube ni de contenu tiers, pas de collecte. Détail : `docs/LOGIQUE-APP.md` (section Fil). Test : `QUIZY_TARGET=cloudflare node tests/48-fil.js`.
 Le workflow de publication vérifie aussi en ligne que la vidéo du fil et son catalogue sont refusés sans identifiants.
 
+
+## 14. Préparation, accueil et version servie
+
+Les PR #80 et #81 sont intégrées ensemble. Le build ajoute les modules de contrat, comparaison des réponses, progression et admission à Code.gs. Les tests dédiés, sur données fictives, sont documentés dans [la recette maîtrise](cloudflare/recette/README.md) et [la recette Bienvenue](cloudflare/landing/README.md). Les lancer successivement pour éviter deux régénérations de public/ en parallèle.
+
+La route /bienvenue est distincte de l'accueil élève. Pour vérifier sans mesurer une visite, utiliser les paramètres ?v=1, ?v=2 et ?v=3. Les réponses statiques 200 indiquent la version servie par Cloudflare dans X-Quizy-Version via le binding QUIZY_VERSION. La publication passe exclusivement par publication-quizy après validation.
+
+**Repli** — Ne pas réactiver directement le Worker du 18 décembre sur une base contenant de nouveaux quiz. Il pourrait inclure les questions réservées dans getStudentData. La branche codex/repli-quizy-protege, commit fae3eca, reprend cette version en masquant les préparations aux élèves et invités et en bloquant leur réécriture par l'éditeur classique. La compiler dans un deuxième répertoire, puis lancer depuis la version combinée `node cloudflare/recette/repli.cjs /chemin/absolu/du/repli/cloudflare`. En cas de besoin et avec validation, préparer un correctif depuis main reprenant les sources applicatives de ce repli, tester, fusionner et avancer publication-quizy normalement. Conserver les données, sans réimport ni migration inverse. Les nouvelles admissions sont indisponibles pendant ce repli et les codes continuent d'expirer.

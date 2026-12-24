@@ -334,3 +334,9 @@ Aucun lecteur, lien ni appel tiers ; ni réponse, ni score, ni historique enregi
   s’arrête, le fil est démonté, l’onglet disparaît et l’enfant revient à « Mes leçons ». Un lien `#decouvrir` non autorisé
   mène aussi à « Mes leçons ». Aucune autorisation n’est lue dans le stockage du navigateur.
 - Tests : suite 48 (`tests/48-fil.js`).
+
+## Préparations quizy-1 et admissions
+
+Parents → Leçons → Préparer un contrôle crée une leçon distincte après validation du parent. Les anciennes leçons restent en v3. Les leçons quizy-1 ajoutent les notions et un blanc réservé. La banque ne passe pas dans getStudentData. startMock rend les seules questions sélectionnées et submitMock le bilan. Les preuves par notion dans srs sont distinctes des niveaux par question. Une reconnaissance seule, une correction ou une réponse ouverte autoévaluée ne peuvent démontrer la maîtrise. Voir [contrat, délais et tests](../cloudflare/recette/README.md).
+
+La route /bienvenue conserve la variante tirée sur le navigateur. Les campagnes forcées sont exclues du comptage. Les six compteurs agrégés sont exportés dans landing_abc. Les demandes parentales et leurs codes individuels restent dans le cache, hors export. Le propriétaire décide et transmet manuellement le code. createFamily conserve les codes généraux et les liens d'invités. Voir [règles et limites](../cloudflare/landing/README.md).

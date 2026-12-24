@@ -1,6 +1,6 @@
 # QUIZy · Page de bienvenue et accès privé
 
-Branche `codex/landing-quizy-abc` créée depuis `main` 7f12547. Lot indépendant de la PR nº 80. Aucune publication. La route dédiée fonctionne aussi avant connexion. Les pages élève, parents et installation gardent leurs adresses.
+Branche `codex/landing-quizy-abc` créée depuis `main` 7f12547. Lot initialement indépendant, intégré ensuite avec la PR nº 80. La route dédiée fonctionne aussi avant connexion. Les pages élève, parents et installation gardent leurs adresses.
 
 ## Captures sur comptes fictifs
 
@@ -40,7 +40,7 @@ Trois largeurs testées, 320, 390 et 1 366 px. Les tests couvrent les trois inte
 
 ## Hors périmètre
 
-Le contrôle blanc et les variantes par notion restent indiqués comme étant en préparation. La PR nº 80 reste séparée. Prévoir ultérieurement la délégation du parrainage avec quotas et révocation, puis les retours post-évaluation facultatifs, reportables et modifiables. Conserver les réponses négatives, neutres, positives et les dénominateurs complets, en distinguant absences de réponse et abandons. Une éventuelle pause ne concernera que le parcours choisi et sera réversible sans perte de progression. Aucune suspension punitive de la famille. Ne publier ni promesse d'efficacité ni statistique sociale sans preuve. L'objectif de cinq minutes concerne uniquement la préparation et reste à mesurer.
+La version combinée annonce les variantes et le contrôle blanc des leçons créées avec Préparer un contrôle. Prévoir ultérieurement la délégation du parrainage avec quotas et révocation, puis les retours post-évaluation facultatifs, reportables et modifiables. Conserver les réponses négatives, neutres, positives et les dénominateurs complets, en distinguant absences de réponse et abandons. Une éventuelle pause ne concernera que le parcours choisi et sera réversible sans perte de progression. Aucune suspension punitive de la famille. Ne publier ni promesse d'efficacité ni statistique sociale sans preuve. L'objectif de cinq minutes concerne uniquement la préparation et reste à mesurer.
 
 ## Bilan sur 2d0f7b8
 
