@@ -571,8 +571,12 @@ function adminData(cred) {
       c.auteur = q.fam; c.famille = noms[q.fam] || '?'; c.familles = sh['q:' + q.id] || [];
       return c;
     });
-    res.applications = applications_();
-    res.landingCounts = landingCounts_();
+    // Préserver le contrat des imports sans activité sur la page Bienvenue.
+    var applications = applications_();
+    if (applications.length || props.landing_abc) {
+      res.applications = applications;
+      res.landingCounts = landingCounts_();
+    }
     res.invitation = store.getProperty(INVITE_KEY) || '';
     var guests = list_(GUEST_PREFIX);
     if (guests.length) res.quizInvitations = guests.map(function (st) {
