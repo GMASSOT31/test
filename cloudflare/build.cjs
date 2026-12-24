@@ -10,7 +10,8 @@ const read = f => fs.readFileSync(path.join(AS, f), 'utf8');
 const { applyTheme } = require('./theme/theme.cjs');   // identité visuelle QUIZy, propre à la version Cloudflare
 
 // ---------- serveur ----------
-const contenu = read('Contenu.gs'), code = read('Code.gs') + read('contract.js') + read('recall.js') + read('mastery.js');
+const contenu = read('Contenu.gs');
+const code = ['Code.gs', 'contract.js', 'recall.js', 'mastery.js', 'admission.js'].map(read).join('\n');
 const names = new Set();
 for (const src of [contenu, code]) {
   for (const m of src.matchAll(/^function\s+([A-Za-z_$][\w$]*)\s*\(/gm)) names.add(m[1]);
@@ -109,10 +110,10 @@ for (const [n, t] of [['index.html', eleve], ['parents.html', parents]]) {
 console.log('QUIZy construit : src/app.gen.js (' + names.size + ' noms), public/ (' + fs.readdirSync(OUT).length + ' fichiers)');
 
 // ---------- fichiers servis, intégrés au Worker (pas de « Workers Assets » : un seul envoi au déploiement) ----------
-const MIME = { css: 'text/css; charset=utf-8', html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', webmanifest: 'application/manifest+json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', ico: 'image/x-icon' };
+const MIME = { webp: 'image/webp', woff2: 'font/woff2', txt: 'text/plain', css: 'text/css; charset=utf-8', html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', webmanifest: 'application/manifest+json; charset=utf-8', svg: 'image/svg+xml', png: 'image/png', ico: 'image/x-icon' };
 const files = {};
 for (const f of fs.readdirSync(OUT).sort()) {
-  const ext = f.split('.').pop(), buf = fs.readFileSync(path.join(OUT, f)), text = ext !== 'png' && ext !== 'ico';
+  const ext = f.split('.').pop(), buf = fs.readFileSync(path.join(OUT, f)), text = !['png','ico','webp','woff2'].includes(ext);
   files['/' + f] = { type: MIME[ext] || 'application/octet-stream', text, body: text ? buf.toString('utf8') : buf.toString('base64') };
 }
 files['/index.html'].invitationPreview = sharePreview({

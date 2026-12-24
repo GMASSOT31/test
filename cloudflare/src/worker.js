@@ -18,6 +18,11 @@ export default {
   fetch(request, env) {
     // instance unique, créée en Europe de l'Ouest (au plus près des utilisateurs, en France)
     const stub = env.STORE.get(env.STORE.idFromName('quizy-eu'), { locationHint: 'weur' });
-    return route(request, { store: r => stub.fetch(r), assets: r => serveAsset(r, FILES) });
+    return route(request, { store: r => stub.fetch(r), assets: r => {
+      const response = serveAsset(r, FILES);
+      if (env.QUIZY_VERSION?.id && response.status === 200)
+        response.headers.set('X-Quizy-Version', env.QUIZY_VERSION.id);
+      return response;
+    } });
   },
 };

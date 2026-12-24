@@ -922,7 +922,7 @@
             </section>
             <section>
                 <h2>🎟️ Inviter une famille</h2>
-                <div id="invite-box"></div>
+                <div id="admissions"></div><div id="invite-box"></div>
             </section>
             <section>
                 <h2>Familles inscrites</h2>
@@ -3268,8 +3268,29 @@ ${UX_STYLES}` }
             if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text).then(() => true, () => fallback());
             return Promise.resolve(fallback());
         }
+        function renderAdmissions() {
+            const rows = DATA.applications || [];
+            const decide = (row, action) => async e => {
+                e.currentTarget.disabled = true;
+                try { await server("decideAdmission", pw(), row.id, action); await reload(); }
+                catch (err) { alert(err.message); renderAdmissions(); }
+            };
+            $("admissions").replaceChildren(
+                h("h3", {}, "Demandes en attente · " + rows.filter(r=>!r.code).length),
+                ...rows.map(r => h("section", {style:"overflow-wrap:anywhere"},
+                    h("strong", {}, r.email),
+                    r.code ? h("p", {}, "Code personnel à transmettre en privé avant le " +
+                        new Date(r.expires).toLocaleString("fr-FR") + " · ", h("code", {}, r.code))
+                        : h("button", {class:"btn small", onclick:decide(r,"accept")}, "Accepter"),
+                    h("button", {class:"btn small secondary", onclick:decide(r,"reject")}, r.code?"Révoquer":"Refuser"))),
+                h("details", {}, h("summary", {}, "Bienvenue · demandes par visite hors campagnes"),
+                    (DATA.landingCounts||[]).map(([views,requests],i)=>h("p", {},
+                        "Version "+(i+1)+" · "+requests+" / "+views+(views?" · "+(100*requests/views).toFixed(1)+" %":"")))));
+        }
         function renderParents() {
+            $("admissions").replaceChildren();
             if (!DATA.moi.owner) return;
+            renderAdmissions();
             const parents = DATA.parents || [];
             // code d'invitation
             const box = $("invite-box");
@@ -3379,12 +3400,13 @@ ${UX_STYLES}` }
         $("signup-open").addEventListener("click", () => showSignup($("signup").hidden));
         (function invitationFromLink() {
             const m = /(?:^#|&)invitation=([^&]+)/.exec(location.hash);
-            if (!m) return;
+            if (!m && location.hash !== "#invitation") return;
             try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* ignoré */ }
             setTimeout(() => {   // après l'écran « Qui es-tu ? » éventuel : l'invitation passe en premier
                 if (window.QuizyProfils && $("who")) $("who").hidden = true;
                 $("lockbar").hidden = false;
                 showSignup(true);
+                if (!m) return;
                 $("su-code").value = decodeURIComponent(m[1]).slice(0, 65);
                 $("su-famille").focus();
             }, 0);

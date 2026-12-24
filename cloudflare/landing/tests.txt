@@ -1,0 +1,48 @@
+tests/01-serveur-comptes.js
+0
+
+40 contrôles, 0 échec(s)
+tests/03-eleve-connexion.js
+0
+
+42 contrôles, 0 échec(s)
+tests/04-admin-onglets.js
+0
+
+57 contrôles, 0 échec(s)
+tests/25-familles.js
+0
+
+50 contrôles, 0 échec(s)
+tests/26-admin-familles.js
+0
+
+37 contrôles, 0 échec(s)
+tests/28-export-donnees.js
+0
+
+15 contrôles, 0 échec(s)
+tests/31-cloudflare-http.js
+0
+
+32 contrôles, 0 échec(s)
+tests/32-profils.js
+0
+
+40 contrôles, 0 échec(s)
+tests/36-installation.js
+0
+
+44 contrôles, 0 échec(s)
+tests/38-quiz-invitation.js
+0
+
+19 contrôles, 0 échec(s)
+tests/47-enquete.js
+0
+
+5 contrôles, 0 échec(s)
+tests/48-fil.js
+0
+
+80 contrôles, 0 échec(s)

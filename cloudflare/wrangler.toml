@@ -21,3 +21,6 @@ new_sqlite_classes = ["Store"]
 
 [observability]
 enabled = true
+
+[version_metadata]
+binding = "QUIZY_VERSION"
