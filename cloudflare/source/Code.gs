@@ -548,6 +548,8 @@ function adminData(cred) {
       c.auteur = q.fam; c.famille = noms[q.fam] || '?'; c.familles = sh['q:' + q.id] || [];
       return c;
     });
+    res.applications = applications_();
+    res.landingCounts = landingCounts_();
     res.invitation = store.getProperty(INVITE_KEY) || '';
     var guests = list_(GUEST_PREFIX);
     if (guests.length) res.quizInvitations = guests.map(function (st) {
@@ -904,13 +906,15 @@ function createFamily(code, info) {
   var failKey = 'invitation-echecs';
   var invite = store.getProperty(INVITE_KEY) || '';
   var normalized = normCode_(code);
+  var admission = /^A[0-9A-F]{32}$/.test(normalized) &&
+    applications_().find(row => row.code === normalized && row.expires > Date.now());
   var guestCode = /^I[0-9A-F]{64}$/.test(normalized);
   var guest = guestCode ? guestById_('invite-' + normalized.slice(1, 33).toLowerCase()) : null;
   if (guestCode && (!guest || guest.parentUsed || guest.expires <= Date.now() || guest.parentHash !== hashPin_(guest.id, normalized)))
     throw new Error("Ce lien d’inscription a expiré ou a déjà été utilisé.");
-  if (!guestCode && Number(cache.get(failKey) || 0) >= MAX_INVITE_FAILS) throw new Error("Trop d'essais. Réessaie dans quelques minutes.");
-  if (!invite && !guestCode) throw new Error("Les inscriptions sont fermées : demande un code d'invitation à l'administrateur.");
-  if (!guestCode && normalized !== normCode_(invite)) {
+  if (!admission && !guestCode && Number(cache.get(failKey) || 0) >= MAX_INVITE_FAILS) throw new Error("Trop d'essais. Réessaie dans quelques minutes.");
+  if (!admission && !invite && !guestCode) throw new Error("Les inscriptions sont fermées : demande un code d'invitation à l'administrateur.");
+  if (!admission && !guestCode && normalized !== normCode_(invite)) {
     cache.put(failKey, String(Number(cache.get(failKey) || 0) + 1), LOCK_SECONDS);
     Utilities.sleep(1000);
     throw new Error("Code d'invitation incorrect.");
@@ -940,6 +944,7 @@ function createFamily(code, info) {
       putItem_(store, GUEST_PREFIX, guest.id, guest);
     }
     store.setProperty(PARENT_PREFIX + id, JSON.stringify(rec));
+    if (admission) cache.remove('request|' + admission.id);
     return { pseudo: pseudo, famille: famille };
   } finally {
     lock.releaseLock();
