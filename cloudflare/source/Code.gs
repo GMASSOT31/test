@@ -1136,13 +1136,14 @@ function builtins_() {
 
 // Le quiz est-il destiné à cet élève ? (quiz intégré attribué, ou quiz créé pour lui)
 function quizFor_(quiz, studentId, assigned) {
+  if (quiz.notions || quiz.blanc) return false;
   return quiz.pour ? isFor_(quiz, studentId) : (assigned[quiz.id] || []).indexOf(studentId) >= 0;
 }
 
 function quizzesOf_(studentId) {
   if (studentId.indexOf('invite-') === 0) {
     var guest = guestById_(studentId);
-    if (guest) return [guest.quiz];
+    if (guest) return guest.quiz.notions || guest.quiz.blanc ? [] : [guest.quiz];
   }
   var assigned = builtinAssign_(), sh = shares_();
   var st = getItem_(PropertiesService.getScriptProperties(), STUDENT_PREFIX, studentId);
@@ -1178,7 +1179,7 @@ function shares_() {
 function saveShares_(sh) { PropertiesService.getScriptProperties().setProperty(SHARES_KEY, JSON.stringify(sh)); }
 // fam = '' : administrateur principal (voit tout)
 function visibleBuiltin_(sh, quizId, fam) { return !fam || (sh['b:' + quizId] || []).indexOf(fam) >= 0; }
-function visibleQuiz_(sh, quiz, fam) { return !fam || (quiz.fam || '') === fam || (sh['q:' + quiz.id] || []).indexOf(fam) >= 0; }
+function visibleQuiz_(sh, quiz, fam) { if (quiz.notions || quiz.blanc) return false; return !fam || (quiz.fam || '') === fam || (sh['q:' + quiz.id] || []).indexOf(fam) >= 0; }
 // Copie d'une leçon créée avec seulement les destinataires de la famille
 function withPourOf_(q, ids) { var c = {}; Object.keys(q).forEach(function (k) { c[k] = q[k]; }); c.pour = onlyIds_(q.pour, ids); return c; }
 // Fiche courte d'une leçon créée par d'autres (sans son contenu)
@@ -1385,6 +1386,7 @@ function save_(prefix, clean, requestedId, fam, famIds) {
   try {
     var existing = null;
     if (requestedId && /^[a-z0-9-]{1,60}$/.test(requestedId)) existing = getItem_(store, prefix, requestedId);
+    if (existing && (existing.notions || existing.blanc)) throw new Error('Préparation temporairement indisponible.');
     if (existing && (existing.fam || '') !== (fam || '')) throw new Error('Élément introuvable.');
     if (fam) clean.fam = fam;
     if (existing) {
