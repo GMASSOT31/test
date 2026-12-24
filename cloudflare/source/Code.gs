@@ -232,6 +232,7 @@ function readSrs_(raw) {
 // Version envoyée aux pages : sans la séance en cours ni les identifiants d'opérations
 function presentSrs_(r) {
   var data = { it: r.it, exam: r.exam || '', plan: r.plan || [], tf: !!r.tf, cfg: !!r.cfg, mode: r.mode || 'actif', ses: (r.ses || []).slice(-MAX_SESSIONS_KEPT), syn: r.syn || {} };
+  if (r.proofs) data.proofs=r.proofs;
   if (r.memoryCues) data.memoryCues = r.memoryCues;
   return data;
 }
@@ -375,6 +376,15 @@ function withSrs_(classe, pseudo, pin, quizId, fn) {
 function answer(classe, pseudo, pin, quizId, qid, stage, ok, conf, sid, opId) {
   return withSrs_(classe, pseudo, pin, quizId, function (r, quiz, now) {
     if (!/^[0-9a-f]{8}$/.test(String(qid)) || !quiz.questions.some(function (q) { return qid_(q) === qid; })) throw new Error('Question inconnue.');
+    if (quiz.notions) {
+      const q=quiz.questions.find(v=>v.id===qid);
+      if (!sid || !opId || typeof sid!=='string' || sid.length>30 || typeof opId!=='string' || opId.length>40) throw new Error('Séance invalide.');
+      const repeat=seenOpSrs_(r,opId);
+      const result=answerCore_(r,now,qid,stage,ok,conf,sid,opId);
+      if (!repeat) evidence_(r,q,now,ok===true,stage==='rappel' && q.reponses && conf!=='doute' && !r.memoryCues?.[qid],sid);
+      result.proofs=r.proofs;
+      return result;
+    }
     return answerCore_(r, now, qid, stage === 'synthese' ? 'qcm' : stage, ok, conf, sid, opId);   // la synthèse passe par answerSynthese
   });
 }
@@ -461,6 +471,7 @@ function applyPlan_(r, exam, testFirst, now) {
   r.plan = exam ? makePlan_(now, exam) : [];
   if (typeof testFirst === 'boolean') { r.tf = testFirst; r.cfg = 1; }
   r.mode = 'actif';
+  Object.values(r.proofs||{}).forEach(p=>{ if (!p.error) p.due=dueFor_(r,p.level,now); });
   // les questions déjà travaillées suivent le nouveau plan : à revoir à la prochaine séance
   Object.keys(r.it).forEach(function (id) {
     var it = r.it[id];
@@ -1857,4 +1868,42 @@ function sendPreparation(cred, packet, student, exam, token) {
   const result=save_(QUIZ_PREFIX,quiz,null,me.fam,ids);
   PropertiesService.getScriptProperties().setProperty(srsKey_(student,result.id),JSON.stringify(r));
   return result;
+}
+
+// Une seule preuve indépendante par notion et séance. Le plan express peut
+// rappeler plus tôt, sans réduire le délai de confirmation durable.
+function evidence_(r,q,now,ok,independent,sid) {
+  const proofs=r.proofs ||= {};
+  const p=proofs[q.notion] ||= {level:0,history:[]};
+  const first=p.sid!==sid;
+  const due=!p.due || p.due<=now+5*MIN_MS;
+  p.sid=sid;
+  p.last=q.id;
+  let kind='entraînement';
+  if (!ok) {
+    p.level=Math.min(1,p.level);
+    p.error=true;
+    p.due=now;
+    p.failed=now;
+    kind='erreur';
+  } else if (first && due) {
+    if (independent && (!p.failed || now-p.failed>=3600000)) {
+      kind=q.forme;
+      if(p.level<2) p.level=2;
+      else if(now-p.at>=DAY_MS && p.form!==q.forme && p.variant!==q.id) {
+        p.level=Math.min(4,p.level+1);
+      }
+      p.error=false;
+      p.at=now;
+      p.form=q.forme;
+      p.variant=q.id;
+      p.due=dueFor_(r,p.level,now);
+    } else if(!p.error && !p.level) {
+      p.level=1;
+      p.due=dueFor_(r,1,now);
+      kind='découverte';
+    }
+  }
+  p.history=[...p.history,[now,kind,q.id,p.level]].slice(-16);
+  return proofs;
 }

@@ -701,6 +701,7 @@
         function applyServer(method, quizId, v) {
             if (!v) return;
             const r = srsOf(quizId);
+            if (v.proofs) r.proofs=v.proofs;
             if ((method === "answer" || method === "answerSynthese") && v.item) r.it[v.qid] = v.item;
             else if (method === "saveMemoryCue" && v.cue) (r.memoryCues ||= {})[v.qid] = v.cue;
             else if (method === "endSession" && v.ses) r.ses = v.ses;
@@ -885,9 +886,21 @@
         function itemOf(quiz, q) { return srsOf(quiz.id).it[qid(q)] || [0, 0, 0, 0, 0]; }
         function levelOf(quiz, q) { return Math.min(LEVEL_MAX, itemOf(quiz, q)[0]); }
         function isDue(quiz, q) { const it = itemOf(quiz, q); return it[0] > 0 && it[1] <= now(); }
-        function dueList(quiz) { return quiz.questions.filter(q => isDue(quiz, q)).sort((a, b) => itemOf(quiz, a)[1] - itemOf(quiz, b)[1]); }
+        function adaptiveList(quiz,mode) {
+            const proofs=srsOf(quiz.id).proofs||{};
+            return quiz.notions.map(n=>({n,p:proofs[n.id]}))
+                .filter(({p})=>mode==="bonus" || (mode==="new"?!p:p && p.due<=now()))
+                .sort((a,b)=>Number(!!b.p?.error)-Number(!!a.p?.error)||(a.p?.level||0)-(b.p?.level||0))
+                .map(({n,p})=>{
+                    const bank=quiz.questions.filter(q=>q.notion===n.id);
+                    const form=p?.error && p.last!==bank.find(q=>q.forme==="qcm")?.id ? "qcm" :
+                        p?.form==="rappel"?"application":"rappel";
+                    return bank.filter(q=>q.forme===form).sort((a,b)=>itemOf(quiz,a)[3]-itemOf(quiz,b)[3])[0];
+                });
+        }
+        function dueList(quiz) { if(quiz.notions) return adaptiveList(quiz,"due"); return quiz.questions.filter(q => isDue(quiz, q)).sort((a, b) => itemOf(quiz, a)[1] - itemOf(quiz, b)[1]); }
         // nouvelles questions à découvrir (cartes puis QCM) : les questions de synthèse arrivent à part (voir synthesesPourSeance)
-        function newList(quiz) { return quiz.questions.filter(q => !q.synthese && itemOf(quiz, q)[0] === 0); }
+        function newList(quiz) { if(quiz.notions) return adaptiveList(quiz,"new"); return quiz.questions.filter(q => !q.synthese && itemOf(quiz, q)[0] === 0); }
         function synthesesOf(quiz) { return quiz.questions.filter(q => q.synthese); }
         const procheControle = quiz => { const x = examInfo(quiz); return !!x && !x.passed && x.days <= SYN_PROCHE_JOURS; };
         // Les connaissances de base sont-elles suffisamment maîtrisées pour une question de synthèse ?
@@ -1329,7 +1342,12 @@
         window.addEventListener("pageshow", event => { if (event.persisted) syncQuizActivity(); });
         // Une question de synthèse se pose toujours en « synthèse » (rédaction + autoévaluation), quelle que soit l'étape prévue
         function buildTasks(opts) {
-            return buildTasksBase(opts).map(t => (t.q.synthese ? Object.assign({}, t, { stage: "synthese" }) : t));
+            if(opts.quiz?.notions) {
+                const quiz=opts.quiz;
+                const list=opts.bonus?adaptiveList(quiz,"bonus"):newList(quiz).concat(dueList(quiz));
+                return list.slice(0,SESSION_TARGET).map(q=>({quiz,q,stage:q.options?"qcm":"rappel",bonus:!!opts.bonus}));
+            }
+            return buildTasksBase(opts).map(t => (t.q.notion && t.q.options ? {...t,stage:"qcm"} : t.q.synthese ? Object.assign({}, t, { stage: "synthese" }) : t));
         }
         function buildTasksBase(opts) {
             const tasks = [];
@@ -1449,7 +1467,11 @@
             if (ok) S.done.add(k);
             else {
                 const again = { quiz: t.quiz, q: t.q, stage: t.stage === "qcm" ? "qcm" : "rappel", retest: true, bonus: t.bonus };
-                S.tasks.splice(Math.min(S.tasks.length, S.i + 4), 0, again);
+                if(t.quiz.notions) {
+                    const other=t.quiz.questions.find(q=>q.notion===t.q.notion && q.id!==t.q.id && q.reponses);
+                    again.q=other; again.stage="rappel";
+                }
+                if (!t.quiz.notions || !t.retest) S.tasks.splice(Math.min(S.tasks.length, S.i + 4), 0, again);
             }
             const it = itemOf(t.quiz, t.q);
             // mise à jour locale immédiate (le serveur confirme ensuite)
