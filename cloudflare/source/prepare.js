@@ -82,6 +82,9 @@ function preparationPrompt(d, result) {
     .slice(0, 4);
   const reference = accepted && {
     notions: phase === 'B' ? targets : accepted.notions,
+    idsSansControle: accepted.notions
+      .filter((n) => !accepted.blanc.some((q) => q.notion === n.id))
+      .map((n) => n.id),
     dejaUtilise: [...accepted.exercices, ...accepted.blanc].map(({ id, notion, forme, question }) => ({
       id,
       notion,
@@ -99,7 +102,7 @@ function preparationPrompt(d, result) {
     'A référentiel, B exercices, C contrôle. Produis ' +
       (phase === 'complet' ? 'A+B+C' : phase + ' uniquement') +
       '. Chaque notion exige un qcm (2 à 6 choix plausibles, un seul correct indexé dès 0), un rappel et une application ou contexte différent sans choix. Prévois plusieurs rappels et applications si possible. Multiplie les exercices pour les procédures avec exemple résolu. Feedback explicatif. Contrôle séparé inédit par notion sans choix ni indice. Pour justification au contrôle, remplace reponses par modele et criteres (liste de textes) et forme par ouverte.',
-    'IDs uniques commençant par une lettre minuscule, max 20 notions et 60 questions par banque. Énoncé 300 caractères, explication 400, réponses courtes 80. JSON seul selon cet exemple fictif ' +
+    'IDs uniques n1, a1, t1 etc. Max 20 notions et 60 questions par banque. Une notion par question. Titre 120 caractères, matière 40, libelle/attendu/source 200, maximum 20 alertes de 200 caractères, 10 réponses et 6 critères de 200 caractères. Ne présente pas une couverture incomplète comme terminée. Énoncé 300 caractères, explication 400, réponses courtes 80. JSON seul selon cet exemple fictif ' +
       JSON.stringify(example),
     d.accepted
       ? 'Conserve les IDs de notions. Ne renvoie que les ajouts ou réparations, sans écraser ces éléments acceptés ' +
@@ -119,7 +122,13 @@ $('prepare').onclick = () => {
   const dialog = $('preparation'),
     root = $('steps'),
     key = 'preparation-v1:' + DATA.moi.pseudo;
-  let d = JSON.parse(localStorage.getItem(key) || 'null') || {
+  let stored;
+  try {
+    stored = JSON.parse(localStorage.getItem(key));
+  } catch {
+    /* mode privé */
+  }
+  let d = stored || {
     step: 1,
     student: DATA.students[0]?.id,
     token: crypto.randomUUID(),
@@ -154,7 +163,23 @@ $('prepare').onclick = () => {
     });
     root.append(
       copy,
-      h('a', { href: 'https://chatgpt.com/', target: '_blank', rel: 'noreferrer' }, 'Ouvrir ChatGPT ↗'),
+      h(
+        'details',
+        {},
+        h('summary', {}, 'Ouvrir mon IA ↗'),
+        [
+          ['ChatGPT', 'https://chatgpt.com/'],
+          ['Gemini', 'https://gemini.google.com/'],
+          ['Le Chat', 'https://chat.mistral.ai/'],
+        ].map(([title, href]) => h('p', {}, h('a', { href, target: '_blank', rel: 'noreferrer' }, title))),
+      ),
+      navigator.share
+        ? button(
+            'Partager la demande',
+            () => navigator.share({ text: prompt }).catch(() => copy.focus()),
+            true,
+          )
+        : null,
       h(
         'p',
         {},
@@ -176,6 +201,10 @@ $('prepare').onclick = () => {
         { 'aria-label': 'Enfant' },
         DATA.students.map((s) => h('option', { value: s.id }, s.pseudo + ' · ' + s.classe)),
       );
+      if (!DATA.students.some((s) => s.id === d.student)) {
+        d.student = DATA.students[0].id;
+        d.step = 1;
+      }
       select.value = d.student;
       select.onchange = () => {
         d.student = select.value;
@@ -198,7 +227,11 @@ $('prepare').onclick = () => {
             () => {
               date.value = n
                 ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' }).format(
-                    Date.now() + 86400000 * n,
+                    Date.parse(
+                      new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Paris' }).format(Date.now()) +
+                        'T12:00Z',
+                    ) +
+                      86400000 * n,
                   )
                 : '';
               date.onchange();
@@ -233,7 +266,7 @@ $('prepare').onclick = () => {
         'Quota atteint ou réponse coupée ? Fractionner',
         () => {
           if (d.raw && d.raw.length <= 120000) {
-            const partial = packet_(extractJson(d.raw), d.accepted);
+            const partial = readPreparation(d.raw, d.accepted);
             if (partial.data.notions.length) d.accepted = partial.data;
           }
           d.phase = !d.accepted?.notions.length
@@ -264,6 +297,7 @@ $('prepare').onclick = () => {
         );
         area.oninput = () => {
           preview.replaceChildren();
+          split.hidden = false;
           if (area.value.length > 120000) {
             preview.append('Réponse trop longue. Fractionne la demande.');
             return;
@@ -271,12 +305,27 @@ $('prepare').onclick = () => {
           d.raw = area.value;
           save();
           if (!d.raw) return;
-          const result = packet_(d.raw.length <= 120000 ? extractJson(d.raw) : null, d.accepted);
+          const result = readPreparation(d.raw, d.accepted);
           const { data, errors } = result;
+          if (!errors.length) {
+            split.hidden = true;
+            const paste = area.previousElementSibling;
+            paste.hidden = area.hidden = true;
+            preview.append(
+              button(
+                'Remplacer la réponse',
+                () => {
+                  area.hidden = paste.hidden = false;
+                  area.select();
+                },
+                true,
+              ),
+            );
+          }
           preview.append(
             h('h3', {}, data.titre || 'Réponse à compléter'),
             data.notions.length +
-              ' notions · ' +
+              (data.notions.length === 1 ? ' notion · ' : ' notions · ') +
               data.exercices.length +
               ' entraînements · ' +
               data.blanc.length +
@@ -370,6 +419,7 @@ $('prepare').onclick = () => {
       );
     }
   }
+  if (!DATA.students.some((s) => s.id === d.student)) d.step = 1;
   render();
   dialog.showModal();
 };
@@ -439,4 +489,49 @@ function moreMock(quiz) {
     h('button', { class: 'btn secondary', onclick: () => dialog.close() }, 'Fermer'),
   );
   dialog.showModal();
+}
+
+// Une réponse coupée peut conserver les lignes JSON terminées. Ne jamais
+// proposer l'envoi d'un fragment, même si sa couverture semble complète.
+function readPreparation(raw, previous) {
+  const full = extractJson(raw);
+  if (full && !Array.isArray(full)) return packet_(full, previous);
+  const start = raw.indexOf('{');
+  let depth = 0,
+    quoted = false,
+    escaped = false,
+    end = -1;
+  for (let i = start; i >= 0 && i < raw.length; i++) {
+    const c = raw[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (quoted && c === '\\') {
+      escaped = true;
+      continue;
+    }
+    if (c === '"') {
+      quoted = !quoted;
+      continue;
+    }
+    if (quoted) continue;
+    if (c === '{' || c === '[') depth++;
+    if (c === '}' || c === ']') {
+      depth--;
+      if (depth === 2 && c === '}') end = i;
+      if (depth <= 0) break;
+    }
+  }
+  if (end > start) {
+    try {
+      const partial = JSON.parse(raw.slice(start, end + 1) + ']}');
+      const result = packet_(partial, previous);
+      result.errors.unshift('Réponse tronquée. Complète la leçon avant envoi.');
+      return result;
+    } catch {
+      /* Aucun préfixe exploitable. */
+    }
+  }
+  return packet_(null, previous);
 }

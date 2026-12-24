@@ -886,6 +886,7 @@
         function itemOf(quiz, q) { return srsOf(quiz.id).it[qid(q)] || [0, 0, 0, 0, 0]; }
         function levelOf(quiz, q) { return Math.min(LEVEL_MAX, itemOf(quiz, q)[0]); }
         function isDue(quiz, q) { const it = itemOf(quiz, q); return it[0] > 0 && it[1] <= now(); }
+        // RAPPEL_NOTION
         function adaptiveList(quiz,mode) {
             const proofs=srsOf(quiz.id).proofs||{};
             return quiz.notions.map(n=>({n,p:proofs[n.id]}))
@@ -1248,9 +1249,14 @@
             content.replaceChildren(h("div", { class: "panel lesson-screen" }, parts));
         }
         function mockReport(report) {
-            const rows=report.rows;
-            return h("details",{},h("summary",{},"Dernier contrôle · "+rows.filter(x=>x.ok).length+"/"+rows.filter(x=>x.ok!==null).length+" vérifiables"),
-                rows.map(x=>h("p",{},(x.ok===null?"À comparer soi-même, sans preuve objective":x.ok?"Réussi":"À retravailler")+" · "+x.question+" → "+x.answer+" · "+x.correction)));
+            const rows = report.rows;
+            const graded = rows.filter(x => x.ok !== null);
+            const score = graded.length ? rows.filter(x=>x.ok).length + " sur " + graded.length + " réponses vérifiables réussies" : "Compare tes réponses";
+            return h("details", {style:"margin:16px 0"}, h("summary", {}, "Dernier contrôle · " + score),
+                rows.map(x => h("section", {style:"padding:16px;margin:12px 0;border-radius:16px;background:#f2f5ff;overflow-wrap:anywhere"},
+                    h("strong", {}, x.ok===null ? "À comparer toi-même, sans note" : x.ok ? "Réussi" : "À retravailler"),
+                    h("p", {}, x.question), h("p", {}, "Ta réponse · " + (x.answer || "Sans réponse")),
+                    h("p", {}, "Correction · " + x.correction))));
         }
         async function mockScreen(quiz) {
             const res=await enqueue("startMock",quiz.id);
@@ -1260,7 +1266,7 @@
             const saved=JSON.parse(localStorage.getItem(key)||"[]");
             const fields=questions.map((q,i)=>h("textarea",{class:"saisie",rows:3,maxlength:1000,
                 oninput:()=>localStorage.setItem(key,JSON.stringify(fields.map(f=>f.value)))},saved[i]||""));
-            const back=h("button",{class:"back",onclick:()=>openLesson(quiz)},"← Retour à la leçon");
+            const back=h("button",{class:"back",style:"display:block;margin-bottom:24px",onclick:()=>openLesson(quiz)},"← Retour à la leçon");
             const submit=h("button",{class:"btn",onclick:async()=>{
                 submit.disabled=true;
                 const end=await enqueue("submitMock",quiz.id,token,fields.map(f=>f.value));
@@ -1271,11 +1277,14 @@
                 r.report=summary;
                 const report=mockReport(r.report);
                 report.open=true;
-                content.replaceChildren(h("div",{class:"panel"},back,h("h2",{},"Ton bilan"),report));
+                window.scrollTo(0,0);
+                content.replaceChildren(h("div",{class:"panel"},back,h("h2",{},"Ton bilan"),report,
+                    summary.rows.some(x=>x.ok===false) ? h("button",{class:"btn",onclick:()=>startSession({quiz})},"Revoir mes erreurs") : null));
             }},"Terminer et voir mon bilan");
+            window.scrollTo(0,0);
             content.replaceChildren(h("div",{class:"panel"},back,h("h2",{},"Contrôle blanc"),
                 h("p",{},seen?"Certaines questions ont déjà été vues.":"Sans aide. Tu verras les corrections à la fin."),
-                questions.map((q,i)=>h("label",{},h("p",{},q),fields[i])),submit));
+                questions.map((q,i)=>h("label",{style:"display:block;margin:20px 0"},h("p",{},(i+1)+". "+q),fields[i])),submit));
         }
         function changeMode(quiz, mode) {
             const status = h("div", { class: "etape-msg", role: "status" }, "Enregistrement…");
@@ -1519,7 +1528,7 @@
             const it = itemOf(t.quiz, t.q);
             // mise à jour locale immédiate (le serveur confirme ensuite)
             if (first && ok && it[0] === 0) srsOf(t.quiz.id).it[qid(t.q)] = [1, it[1], it[2], it[3] + 1, it[4]];
-            enqueue("answer", t.quiz.id, qid(t.q), t.stage === "qcm" ? "qcm" : "rappel", ok, t.usedHint ? "doute" : conf || "", S.sid);
+            enqueue("answer", t.quiz.id, qid(t.q), t.stage === "qcm" ? "qcm" : "rappel", t.quiz.notions ? t.response || "" : ok, t.usedHint ? "doute" : conf || "", S.sid);
             return needsCue;
         }
         function advance() { S.i++; showTask(); }
@@ -1659,7 +1668,9 @@
             }
             const kind = q.champs ? "champs" : Array.isArray(q.reponses) ? "texte" : "choix";
             let body;
-            if (q.synthese) body = syntheseBody(q, settle);
+            if (q.notion && q.reponses) body = typedBody(q,q.reponses,settle,null,text=>{t.response=text;});
+            else if(q.notion && q.options) body = choiceBody(q,shuffle(q.options.map((text,i)=>({text,ok:i===q.correct}))),settle,text=>{t.response=text;});
+            else if (q.synthese) body = syntheseBody(q, settle);
             else if (kind === "champs") body = fieldsBody(q, settle);
             else if (kind === "texte") {
                 const opts = t.stage === "qcm" ? generatedOptions(t.quiz, q) : null;
@@ -1724,7 +1735,7 @@
         }
 
         // QCM : un seul choix ; la bonne réponse s'affiche toujours
-        function choiceBody(q, order, settle) {
+        function choiceBody(q, order, settle, record) {
             let answered = false;
             const buttons = order.map((o, i) => h("button", { class: "option", onclick: () => {
                 if (answered) return;
@@ -1733,6 +1744,7 @@
                 buttons[i].classList.add(o.ok ? "correct" : "incorrect");
                 good.classList.add("correct");
                 buttons.forEach(b => { b.disabled = true; if (b !== buttons[i] && b !== good) b.classList.add("dim"); });
+                if(record) record(o.text);
                 settle(o.ok);
             } }, o.text));
             return h("div", { class: "options" }, buttons);
@@ -1769,10 +1781,11 @@
             return zone;
         }
         // Réponse écrite : une seule validation (ou « Je ne sais pas ») ; la bonne réponse s'affiche en cas d'erreur
-        function typedBody(q, accepted, settle, shown) {
+        function typedBody(q, accepted, settle, shown, record) {
             let done = false;
             const input = h("input", { type: "text", class: "saisie", placeholder: "Écris ta réponse…", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "aria-label": "Ta réponse" });
             const feedback = h("div", { class: "feedback", role: "status" });
+            if(record) input.maxLength=300;
             const check = h("button", { class: "btn", onclick: validate }, "Valider ✔️");
             const idk = h("button", { class: "btn secondary", onclick: () => finish(false) }, "Je ne sais pas");
             function finish(ok) {
@@ -1784,7 +1797,11 @@
                 feedback.textContent = ok ? "🎉 Bonne réponse !" : "La réponse : " + (shown || accepted[0]);
                 settle(ok);
             }
-            function validate() { if (!done && norm(input.value)) finish(q.notion ? accepted.some(a=>a.trim().toLowerCase().replace(/(\d),(\d)/g,"$1.$2")===input.value.trim().toLowerCase().replace(/(\d),(\d)/g,"$1.$2")) : matches(input.value, accepted)); }
+            function validate() {
+                if(done || !norm(input.value)) return;
+                if(record) record(input.value);
+                finish(q.notion ? recallMatches_(input.value, accepted) : matches(input.value, accepted));
+            }
             input.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); validate(); } });
             focusFirst(input);
             return h("div", {}, input, feedback, h("div", { class: "saisie-actions" }, check, idk));

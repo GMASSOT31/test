@@ -796,6 +796,7 @@
                 #preparation::backdrop {background:#13204b99}
                 #preparation :is(input,textarea,select,button){display:block;width:100%;margin:10px 0;min-height:44px;font-size:16px}
                 #preparation :is(input,textarea,select){border:1px solid #bac7df;border-radius:10px;padding:10px}
+                #preparation [hidden]{display:none!important}
                 #preparation summary {cursor:pointer;padding:12px 0}
               </style>
               <div id="steps"></div>
@@ -2595,15 +2596,33 @@
             return h("div", { class: "lvl-legend" }, LEVELS.map((x, i) => h("span", { class: "leg" }, h("i", { class: "lvl-dot l" + i }), x[1] + " " + x[0] + " " + l.niveaux[i])));
         }
         function proofDetail(l) {
-            const labels=["À découvrir","Découverte","Rappelée","Ancrée","Maîtrisée"];
-            const level=n=>l.proofs[n.id]?.level||0;
-            const weak=l.notions.filter(n=>level(n)<2);
-            const rows=l.report?.rows;
-            return h("details",{},h("summary",{},(l.notions.length-weak.length)+"/"+l.notions.length+" notions rappelées · "+
-                (weak.length?"À travailler : "+weak.slice(0,3).map(n=>n.libelle).join(", "):"Prêt à essayer le contrôle blanc")),
-                l.notions.map(n=>h("p",{},n.libelle+" · "+labels[level(n)]+(level(n)===3 && !DATA.quizzes.find(q=>q.id===l.id)?.questions.some(q=>q.notion===n.id && q.reponses && !l.proofs[n.id].seen.includes(q.id))?" · prévoir un contrôle inédit":"")+(l.proofs[n.id]?.due?" · rappel "+new Date(l.proofs[n.id].due).toLocaleString("fr-FR",{timeZone:"Europe/Paris"}):""),(l.proofs[n.id]?.history||[]).map(([time,type])=>h("small",{}," · "+type+" "+new Date(time).toLocaleDateString("fr-FR"))))),
-                rows?h("div",{},"Dernier blanc · "+rows.filter(x=>x.ok).length+"/"+rows.filter(x=>x.ok!==null).length+" vérifiables"+(l.report.seen?" · déjà vu":""),
-                    rows.map(x=>h("p",{},(x.ok===null?"Autoévaluation":x.ok?"Confirmé":"À revoir")+" · "+x.question+" → "+x.answer+" · "+x.correction))):null);
+            const labels = ["À découvrir", "Découverte", "Rappelée", "Ancrée", "Maîtrisée"];
+            const level = n => l.proofs[n.id]?.level || 0;
+            const weak = l.notions.filter(n => level(n) < 2);
+            const rows = l.report?.rows;
+            const date = time => new Date(time).toLocaleString("fr-FR", {timeZone:"Europe/Paris",dateStyle:"short",timeStyle:"short"});
+            const questions = DATA.quizzes.find(q => q.id === l.id)?.questions;
+            const evidence = n => {
+                const p = l.proofs[n.id];
+                const w = p?.written;
+                const reserve = questions?.some(q => q.notion === n.id && q.reponses && !p?.seen?.includes(q.id));
+                return h("details", {style:"margin:12px 0"},
+                    h("summary", {}, n.libelle + " · " + labels[level(n)]),
+                    p?.due ? h("p", {}, "Prochain rappel · " + date(p.due)) : null,
+                    level(n)===3 && !reserve ? h("p", {}, "Prévoir un contrôle inédit") : null,
+                    w ? h("p", {}, w.question + " → " + (w.response || "Sans réponse") + " · Correction · " + w.correction) : null,
+                    (p?.history || []).slice().reverse().map(([time,type]) => h("div", {}, date(time) + " · " + type)));
+            };
+            const total = l.notions.length;
+            return h("details", {style:"overflow-wrap:anywhere"},
+                h("summary", {}, (total-weak.length) + "/" + total + " notions rappelées · " +
+                    (weak.length ? "À travailler · " + weak.slice(0,3).map(n=>n.libelle).join(", ") : "Prêt à essayer le contrôle blanc")),
+                l.notions.map(evidence),
+                rows ? h("div", {}, "Dernier blanc · " + date(l.report.date) + (l.report.seen ? " · déjà vu" : ""),
+                    h("p", {}, rows.filter(x=>x.ok).length + "/" + rows.filter(x=>x.ok!==null).length + " réponses vérifiables réussies"),
+                    rows.map(x => h("p", {}, h("strong", {}, (x.ok===null ? "À comparer" : x.ok ? "Confirmé" : "À revoir") + " · " +
+                        l.notions.find(n=>n.id===x.notion)?.libelle), h("br"), x.question, h("br"), "Réponse · " + (x.answer || "Sans réponse"),
+                        h("br"), "Correction · " + x.correction))) : null);
         }
         // Prête pour le contrôle ? Part des questions au moins « Rappelée » (réussie sans choix)
         function readiness(l) {

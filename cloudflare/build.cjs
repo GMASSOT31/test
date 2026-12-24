@@ -10,7 +10,7 @@ const read = f => fs.readFileSync(path.join(AS, f), 'utf8');
 const { applyTheme } = require('./theme/theme.cjs');   // identité visuelle QUIZy, propre à la version Cloudflare
 
 // ---------- serveur ----------
-const contenu = read('Contenu.gs'), code = read('Code.gs') + read('contract.js');
+const contenu = read('Contenu.gs'), code = read('Code.gs') + read('contract.js') + read('recall.js') + read('mastery.js');
 const names = new Set();
 for (const src of [contenu, code]) {
   for (const m of src.matchAll(/^function\s+([A-Za-z_$][\w$]*)\s*\(/gm)) names.add(m[1]);
@@ -70,7 +70,7 @@ function head(manifest, title) {
     <link rel="stylesheet" href="/decouvrir.css">
     <script src="/decouvrir.js"></script>` : ''}`;
 }
-let eleve = applyTheme(read('Index.html'), 'eleve');
+let eleve = applyTheme(read('Index.html'), 'eleve').replace('// RAPPEL_NOTION', () => read('recall.js'));
 eleve = replaceOnce(eleve, '<title>QUIZy</title>', head('manifest.webmanifest', 'QUIZy'), 'titre de la page élève');
 eleve = eleve.replace(EXEC, m => '/exec').replace('href="/exec?p=admin"', 'href="/parents"');
 
