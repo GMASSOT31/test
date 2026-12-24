@@ -1,5 +1,5 @@
 process.env.QUIZY_TARGET = 'cloudflare';
-const { chromium } = require('playwright');
+const { chromium, devices } = require('playwright');
 const {
   makeWorldCf,
   install,
@@ -21,8 +21,24 @@ const studentData = () => w.run('getStudentData', ...auth);
 (async () => {
   const browser = await chromium.launch();
   try {
-    const ctx = await browser.newContext({ viewport: { width: 375, height: 812 } });
-    await install(ctx, w);
+    const standalone = process.env.QUIZY_STANDALONE === '1';
+    const ctx = await browser.newContext(
+      standalone ? devices['iPhone 13'] : { viewport: { width: 375, height: 812 } },
+    );
+    await install(ctx, w, { installation: standalone });
+    await ctx.addInitScript((flag) => {
+      if (flag) Object.defineProperty(navigator, 'standalone', { value: true });
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (text) => {
+            window.copied = text;
+          },
+          readText: async () => {
+            throw new Error('Collage refusé');
+          },
+        },
+      });
+    }, standalone);
     ctx.setDefaultTimeout(12000);
     const p = await ctx.newPage();
     const errors = [];
@@ -47,7 +63,10 @@ const studentData = () => w.run('getStudentData', ...auth);
     await parent();
     await shot('parent');
     await click('Continuer');
-    const prompt = await p.evaluate(() => preparationPrompt({ classe: '5B' }));
+    await click('Copier la demande');
+    const prompt = await p.evaluate(() => window.copied);
+    assert(prompt.includes(LEO.classe));
+    assert(!prompt.includes(LEO.pin));
     assert(!prompt.includes(LEO.pseudo));
     const packet = JSON.parse(prompt.split('fictif ')[1].trim());
     const check = (input) => w.ctx.packet_(input);
@@ -70,6 +89,8 @@ const studentData = () => w.run('getStudentData', ...auth);
     }
     await click('J’ai la réponse');
     const area = p.locator('#steps textarea');
+    await click('Coller la réponse de l’IA');
+    await p.waitForFunction(() => document.activeElement.tagName === 'TEXTAREA');
     for (const text of ['Je refuse', '{"version":', 'texte libre']) {
       await area.fill(text);
       assert.equal(await p.getByText('Envoyer à mon enfant').count(), 0);
@@ -118,6 +139,7 @@ const studentData = () => w.run('getStudentData', ...auth);
     await p.goto(page('Index.html'));
     await login(p, LEO);
     await startLesson(p, packet.titre);
+    assert(!JSON.stringify(await p.evaluate(() => allDecks())).includes('426 est divisible'));
     await shot('diagnostic');
     await answerCurrent(p, true);
     await p.waitForFunction(() => pendingSaves === 0);
@@ -131,11 +153,27 @@ const studentData = () => w.run('getStudentData', ...auth);
     await p.locator('.card.lecon', { hasText: packet.titre }).first().click();
     await click('Faire mon contrôle blanc');
     assert.equal(await p.locator('.panel textarea').inputValue(), '13');
+    assert(!(await p.locator('.panel').innerText()).includes('Correction'));
     await shot('blanc');
     await click('Terminer et voir mon bilan');
     await p.getByText('Ton bilan').waitFor();
     await shot('bilan');
     assert(proof().error);
+    const before = structuredClone(proof());
+    assert.throws(() =>
+      w.run(
+        'answer',
+        ...auth,
+        id,
+        quiz.questions.find((q) => q.reponses).id,
+        'rappel',
+        true,
+        '',
+        's',
+        'forged',
+      ),
+    );
+    assert.deepEqual(proof(), before);
     await click('Revoir mes erreurs');
     await p.locator('.panel.session .question').waitFor();
     assert(!(await p.locator('.panel.session').innerText()).includes('426 est divisible'));
@@ -248,6 +286,15 @@ const studentData = () => w.run('getStudentData', ...auth);
       assert.equal(summary.rows[0].ok, null);
       assert(!studentData().srs[saved.id].proofs);
     }
+    // Restauration entièrement isolée dans une deuxième base SQLite en mémoire.
+    const snapshot = structuredClone(w.run('backupData', ADM));
+    const env = { INSTALL_CODE: randomUUID() };
+    const restored = makeWorldCf({}, { env, timeZone: 'Europe/Paris', now: w.now() });
+    restored.core.install({ code: env.INSTALL_CODE, data: snapshot, pseudo: ADM.pseudo, password: randomUUID() });
+    const after = restored.reopen().app.getStudentData(...auth);
+    assert.deepEqual(after.srs[id], studentData().srs[id]);
+    assert.deepEqual(after.quizzes.find(q => q.id === id), quiz);
+    assert.deepEqual(restored.run('startMock', ...auth, id),fresh);
     assert.deepEqual(errors, []);
     console.log('OK parcours parent, élève, contrôle et preuves');
   } finally {
