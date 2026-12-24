@@ -381,8 +381,9 @@ function answer(classe, pseudo, pin, quizId, qid, stage, ok, conf, sid, opId) {
       const q=quiz.questions.find(v=>v.id===qid);
       if (!sid || !opId || typeof sid!=='string' || sid.length>30 || typeof opId!=='string' || opId.length>40) throw new Error('Séance invalide.');
       const repeat=seenOpSrs_(r,opId);
+      if (q.options) stage='qcm';
       const result=answerCore_(r,now,qid,stage,ok,conf,sid,opId);
-      if (!repeat) evidence_(r,q,now,ok===true,stage==='rappel' && q.reponses && conf!=='doute' && !r.memoryCues?.[qid],sid);
+      if (!repeat) evidence_(r,q,now,ok===true,stage==='rappel' && q.reponses && conf!=='doute',sid);
       result.proofs=r.proofs;
       return result;
     }
@@ -1212,7 +1213,16 @@ function lessonSummary_(quiz, r) {
     if (it[2] > 0) difficiles.push({ question: question.question, erreurs: it[2], sures: it[4], niveau: it[0] });
   });
   difficiles.sort(function (a, b) { return b.erreurs - a.erreurs || a.niveau - b.niveau; });
-  var total = quiz.questions.length;
+  if (quiz.notions) {
+    niveaux=[0,0,0,0,0];
+    aReviser=0;
+    quiz.notions.forEach(n=>{
+      const proof=r.proofs?.[n.id];
+      niveaux[proof?.level||0]++;
+      if(proof?.due<=now) aReviser++;
+    });
+  }
+  var total = (quiz.notions||quiz.questions).length;
   return {
     id: quiz.id, titre: quiz.titre, emoji: quiz.emoji, matiere: quiz.matiere, total: total,
     ...(quiz.notions ? {notions:quiz.notions,proofs:r.proofs||{},report:r.report} : {}),
@@ -1407,7 +1417,7 @@ function save_(prefix, clean, requestedId, fam, famIds) {
       // leçon partagée : la modifier ne la retire pas aux enfants des autres familles
       if (famIds && Array.isArray(clean.pour)) clean.pour = mergePour_(existing.pour, famIds, clean.pour);
     } else {
-      var base = slugify_(clean.titre) || 'element';
+      var base = clean.creation ? 'prep-' + clean.creation : slugify_(clean.titre) || 'element';
       var id = base;
       var n = 2;
       while (store.getProperty(prefix + id)) { id = base + '-' + n++; }
@@ -1850,7 +1860,7 @@ var DISCOVER_CATALOG_ = {
 
 function sendPreparation(cred, packet, student, exam, token) {
   const me = checkAdmin_(cred), ids = familyIds_(me);
-  if (!ids.includes(student) || !/^[a-f0-9-]{36}$/.test(token)) throw new Error('Destinataire ou envoi invalide.');
+  if (!ids.includes(student) || typeof token!=='string' || !/^[a-f0-9-]{36}$/.test(token)) throw new Error('Destinataire ou envoi invalide.');
   const {data,errors}=packet_(packet);
   if (errors.length) throw new Error(errors.join(' · '));
   const existing=list_(QUIZ_PREFIX).find(q=>ownedBy_(me)(q) && q.creation===token);
@@ -1858,6 +1868,7 @@ function sendPreparation(cred, packet, student, exam, token) {
   const r=defaultSrs_();
   applyPlan_(r,exam,true,Date.now());
   const quiz=validateQuiz_({titre:data.titre,matiere:data.matiere,pour:[student],questions:data.exercices},ids);
+  quiz.niveau=familyStudents_(me).find(s=>s.id===student).classe;
   quiz.creation=token;
   quiz.notions=data.notions;
   quiz.blanc=data.blanc;
@@ -1877,14 +1888,18 @@ function sendPreparation(cred, packet, student, exam, token) {
 function evidence_(r,q,now,ok,independent,sid) {
   const proofs=r.proofs ||= {};
   const p=proofs[q.notion] ||= {level:0,history:[]};
-  const first=p.sid!==sid;
+  const first=!(p.sessions||[]).includes(sid);
+  if(first) p.sessions=[...(p.sessions||[]),sid].slice(-16);
+  const novel=!(p.seen||[]).includes(q.id);
+  if(novel) p.seen=[...(p.seen||[]),q.id];
   const due=!p.due || p.due<=now+5*MIN_MS;
-  p.sid=sid;
+
   p.last=q.id;
   let kind='entraînement';
   if (!ok) {
     p.level=Math.min(1,p.level);
     p.error=true;
+    p.errors=(p.errors||0)+1;
     p.due=now;
     p.failed=now;
     kind='erreur';
@@ -1892,7 +1907,7 @@ function evidence_(r,q,now,ok,independent,sid) {
     if (independent && (!p.failed || now-p.failed>=3600000)) {
       kind=q.forme;
       if(p.level<2) p.level=2;
-      else if(now-p.at>=DAY_MS && p.form!==q.forme && p.variant!==q.id) {
+      else if(now-p.at>=DAY_MS && p.form!==q.forme && p.variant!==q.id && (p.level<3 || novel)) {
         p.level=Math.min(4,p.level+1);
       }
       p.error=false;
@@ -1929,7 +1944,7 @@ function startMock(classe,pseudo,pin,id) {
 
 function submitMock(classe,pseudo,pin,id,token,answers,opId) {
   return withSrs_(classe,pseudo,pin,id,(r,quiz,now)=>{
-    if(r.report?.token===token && token) return r.report;
+    if(r.report?.token===token && token) return {...r.report,proofs:r.proofs};
     if(!quiz.blanc || !r.mock || r.mock.token!==token || !Array.isArray(answers) ||
        answers.length!==r.mock.ids.length || answers.some(a=>typeof a!=='string'||a.length>1000))
       throw new Error('Contrôle invalide.');
@@ -1938,12 +1953,28 @@ function submitMock(classe,pseudo,pin,id,token,answers,opId) {
       const q=quiz.blanc.find(x=>x.id===id);
       const ok=q.modele?null:q.reponses.some(a=>normalize(a)===normalize(answers[i]));
       if(ok===false) evidence_(r,q,now,false,false,token);
+      if(ok===true && !r.mock.seen) evidence_(r,{...q,forme:'contrôle'},now,true,true,token);
       return {question:q.question,notion:q.notion,answer:answers[i],ok,
         correction:(q.modele?q.modele+' · '+q.criteres.join(' · '):q.reponses.join(' / '))+' — '+q.explication};
     });
     r.report={token,rows,date:now,seen:r.mock.seen};
     rememberOpSrs_(r,opId);
     delete r.mock;
-    return r.report;
+    return {...r.report,proofs:r.proofs};
   });
+}
+
+// Seule la banque réservée peut être étendue après la première attribution.
+function extendMock(cred,id,patch) {
+  const me=checkAdmin_(cred), store=PropertiesService.getScriptProperties();
+  if (typeof id!=='string'|| !/^[a-z0-9-]{1,60}$/.test(id)) throw new Error('Leçon invalide.');
+  const q=getItem_(store,QUIZ_PREFIX,id);
+  if (!patch || Object.keys(patch).some(k=>!['version','blanc','alertes'].includes(k))) throw new Error('Retourne uniquement le contrôle.');
+  if (!q?.notions || !ownedBy_(me)(q)) throw new Error('Leçon inaccessible.');
+  const {data,errors}=packet_(patch,packetFromQuiz_(q));
+  if (errors.length || !q.notions.every(n=>data.blanc.slice(q.blanc.length).some(t=>t.notion===n.id)))
+    throw new Error(errors.join(' · ')||'Il faut une question inédite par notion.');
+  q.blanc=data.blanc;
+  putItem_(store,QUIZ_PREFIX,id,q);
+  return true;
 }

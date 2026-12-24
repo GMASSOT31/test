@@ -890,12 +890,14 @@
             const proofs=srsOf(quiz.id).proofs||{};
             return quiz.notions.map(n=>({n,p:proofs[n.id]}))
                 .filter(({p})=>mode==="bonus" || (mode==="new"?!p:p && p.due<=now()))
-                .sort((a,b)=>Number(!!b.p?.error)-Number(!!a.p?.error)||(a.p?.level||0)-(b.p?.level||0))
+                .sort((a,b)=>(b.p?.error?b.p.errors:0)-(a.p?.error?a.p.errors:0)||(a.p?.level||0)-(b.p?.level||0))
                 .map(({n,p})=>{
                     const bank=quiz.questions.filter(q=>q.notion===n.id);
                     const form=p?.error && p.last!==bank.find(q=>q.forme==="qcm")?.id ? "qcm" :
                         p?.form==="rappel"?"application":"rappel";
-                    return bank.filter(q=>q.forme===form).sort((a,b)=>itemOf(quiz,a)[3]-itemOf(quiz,b)[3])[0];
+                    return bank.filter(q=>q.forme===form).sort((a,b)=>
+                        Number(!!p?.seen?.includes(a.id))-Number(!!p?.seen?.includes(b.id)) ||
+                        itemOf(quiz,a)[3]-itemOf(quiz,b)[3])[0];
                 });
         }
         function dueList(quiz) { if(quiz.notions) return adaptiveList(quiz,"due"); return quiz.questions.filter(q => isDue(quiz, q)).sort((a, b) => itemOf(quiz, a)[1] - itemOf(quiz, b)[1]); }
@@ -919,7 +921,7 @@
             if (proche) out.push(...libres.filter(q => levelOf(quiz, q) > 0 && !isDue(quiz, q)).sort((a, b) => levelOf(quiz, a) - levelOf(quiz, b)).slice(0, 1));
             return out;
         }
-        function levelCounts(quiz) { const c = [0, 0, 0, 0, 0]; quiz.questions.forEach(q => c[levelOf(quiz, q)]++); return c; }
+        function levelCounts(quiz) { const c = [0, 0, 0, 0, 0]; if(quiz.notions) quiz.notions.forEach(n=>c[srsOf(quiz.id).proofs?.[n.id]?.level||0]++); else quiz.questions.forEach(q => c[levelOf(quiz, q)]++); return c; }
         // Contrôle : date (début du jour), jours restants, express (demain), passé
         function examInfo(quiz) {
             const r = srsOf(quiz.id), E = dateMs(r.exam);
@@ -953,7 +955,7 @@
         }
         // Prochaine séance : la plus proche question à revoir (ou la prochaine séance du plan)
         function nextTime(quiz) {
-            const its = quiz.questions.map(q => itemOf(quiz, q)).filter(it => it[0] > 0).map(it => it[1]);
+            const its = quiz.notions ? Object.values(srsOf(quiz.id).proofs||{}).map(p=>p.due) : quiz.questions.map(q => itemOf(quiz, q)).filter(it => it[0] > 0).map(it => it[1]);
             const t = now();
             const future = its.filter(x => x > t);
             return future.length ? Math.min(...future) : 0;
@@ -962,7 +964,7 @@
         // Statut et action unique d'une leçon
         function lessonState(quiz) {
             const r = srsOf(quiz.id), x = examInfo(quiz);
-            const due = dueList(quiz).length, fresh = newList(quiz).length, n = quiz.questions.length;
+            const due = dueList(quiz).length, fresh = newList(quiz).length, n = (quiz.notions||quiz.questions).length;
             const counts = levelCounts(quiz);
             if (r.mode === "archive") return { kind: "archive", statut: "Archivée", action: "Réactiver" };
             if (x && x.passed && r.mode === "actif") return { kind: "apres", statut: "Contrôle passé : garder cette leçon en mémoire ?", action: "Choisir" };
@@ -978,7 +980,7 @@
 
         // Barre des niveaux (5 couleurs) et légende
         function levelBar(quiz, big) {
-            const c = levelCounts(quiz), n = quiz.questions.length || 1;
+            const c = levelCounts(quiz), n = (quiz.notions||quiz.questions).length || 1;
             return h("div", { class: "lvl-bar" + (big ? " big" : ""), role: "img", "aria-label": LEVELS.map((l, i) => `${l.nom} : ${c[i]}`).join(", ") },
                 c.map((k, i) => k ? h("span", { class: "lvl l" + i, style: `width:${k / n * 100}%`, title: `${LEVELS[i].ico} ${LEVELS[i].nom} : ${k}` }) : null));
         }
@@ -1235,7 +1237,10 @@
             const main = due || fresh
                 ? h("button", { class: "btn big-btn", onclick: () => startSession({ quiz }) }, due ? `▶ Réviser maintenant (${plural(due, "question", "questions")})` : `▶ Découvrir la suite (${plural(fresh, "question", "questions")})`)
                 : h("button", { class: "btn big-btn", onclick: () => startSession({ quiz, bonus: true }) }, "▶ Séance bonus");
-            if(quiz.notions && (due||fresh)) main.textContent="Réviser maintenant";
+            if(quiz.notions) {
+                if(due||fresh) main.textContent="Réviser maintenant";
+                else if(r.report || procheControle(quiz) || quiz.notions.every(n=>r.proofs?.[n.id]?.level>=2)) main.classList.add("secondary");
+            }
             parts.push(h("div", { class: "etape-msg", role: "status" }, h("strong", {}, st.statut),
                 !due && !fresh ? h("div", { class: "hint-small" }, "Ta mémoire travaille d'ici là. Une séance bonus est possible : tes erreurs y comptent, mais elle ne fait pas avancer le plan.") : null));
             parts.push(h("div", { class: "actions" }, main,
@@ -1262,11 +1267,8 @@
                 if(!end.ok){submit.disabled=false;return alert(end.error);}
                 localStorage.removeItem(key);
                 const r=srsOf(quiz.id);
-                r.report=end.value;
-                for(const row of r.report.rows) if(row.ok===false) {
-                    r.proofs ||= {};
-                    r.proofs[row.notion]={level:0,due:0,error:true};
-                }
+                const {proofs,...summary}=end.value;
+                r.report=summary;
                 const report=mockReport(r.report);
                 report.open=true;
                 content.replaceChildren(h("div",{class:"panel"},back,h("h2",{},"Ton bilan"),report));
@@ -1384,7 +1386,8 @@
         function buildTasks(opts) {
             if(opts.quiz?.notions) {
                 const quiz=opts.quiz;
-                const list=opts.bonus?adaptiveList(quiz,"bonus"):newList(quiz).concat(dueList(quiz));
+                const due=dueList(quiz), fresh=newList(quiz);
+                const list=opts.bonus?adaptiveList(quiz,"bonus"):due.splice(0,5).concat(fresh,due);
                 return list.slice(0,SESSION_TARGET).map(q=>({quiz,q,stage:q.options?"qcm":"rappel",bonus:!!opts.bonus}));
             }
             return buildTasksBase(opts).map(t => (t.q.notion && t.q.options ? {...t,stage:"qcm"} : t.q.synthese ? Object.assign({}, t, { stage: "synthese" }) : t));
@@ -1516,7 +1519,7 @@
             const it = itemOf(t.quiz, t.q);
             // mise à jour locale immédiate (le serveur confirme ensuite)
             if (first && ok && it[0] === 0) srsOf(t.quiz.id).it[qid(t.q)] = [1, it[1], it[2], it[3] + 1, it[4]];
-            enqueue("answer", t.quiz.id, qid(t.q), t.stage === "qcm" ? "qcm" : "rappel", ok, conf || "", S.sid);
+            enqueue("answer", t.quiz.id, qid(t.q), t.stage === "qcm" ? "qcm" : "rappel", ok, t.usedHint ? "doute" : conf || "", S.sid);
             return needsCue;
         }
         function advance() { S.i++; showTask(); }
@@ -1673,7 +1676,7 @@
                 return [q.question, ...options, ...fields];
             }, keepScreenForReading);
             const cue = memoryCue(t);
-            const hint = cue ? h("details", { class: "memory-scene" }, h("summary", {}, "💡 Mon indice"),
+            const hint = cue ? h("details", { class: "memory-scene", ontoggle:e=>{if(t.quiz.notions && e.currentTarget.open) t.usedHint=true;} }, h("summary", {}, "💡 Mon indice"),
                 readingControl("Écouter mon indice", () => [cue]), h("p", {}, cue)) : null;
             panel.append(...[audio, h("h3", { class: "question" }, questionContent(t.quiz.id, q)), hint, body, progressLine, explication, next, autoBar].filter(Boolean));
         }
@@ -1781,7 +1784,7 @@
                 feedback.textContent = ok ? "🎉 Bonne réponse !" : "La réponse : " + (shown || accepted[0]);
                 settle(ok);
             }
-            function validate() { if (!done && norm(input.value)) finish(matches(input.value, accepted)); }
+            function validate() { if (!done && norm(input.value)) finish(q.notion ? accepted.some(a=>a.trim().toLowerCase().replace(/(\d),(\d)/g,"$1.$2")===input.value.trim().toLowerCase().replace(/(\d),(\d)/g,"$1.$2")) : matches(input.value, accepted)); }
             input.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); validate(); } });
             focusFirst(input);
             return h("div", {}, input, feedback, h("div", { class: "saisie-actions" }, check, idk));
@@ -1865,7 +1868,7 @@
         // ---------------- Mes progrès ----------------
         function renderProgres() {
             content.append(h("h2", {}, "Mes progrès"));
-            const total = QUIZZES.reduce((n, q) => n + q.questions.length, 0);
+            const total = QUIZZES.reduce((n, q) => n + (q.notions||q.questions).length, 0);
             const c = [0, 0, 0, 0, 0];
             QUIZZES.forEach(q => levelCounts(q).forEach((k, i) => { c[i] += k; }));
             const anc = c[3] + c[4];

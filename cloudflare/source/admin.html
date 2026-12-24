@@ -2403,7 +2403,7 @@
                 ? [owner ? btn("✏️ Modifier", "secondary small admin-only", () => editBuiltin(it)) : null, owner && it.modifie ? btn("Rétablir l'original", "danger admin-only", () => restoreBuiltin(it)) : null]
                 : opts.partagee ? []
                 : opts.famille ? [btn("Supprimer", "danger", () => removeItem(kind, it))]
-                : [btn("✏️ Modifier", "secondary small", () => kind === "quiz" ? loadQuiz(it) : loadDeck(it)), btn("Supprimer", "danger", () => removeItem(kind, it))];
+                : [it.notions ? btn("Nouveau contrôle blanc", "secondary small", () => moreMock(it)) : btn("✏️ Modifier", "secondary small", () => kind === "quiz" ? loadQuiz(it) : loadDeck(it)), btn("Supprimer", "danger", () => removeItem(kind, it))];
             // administrateur : avec quelles familles partager (leçons fournies et leçons créées ; jamais avec la famille auteure)
             let familles = null;
             if (owner && kind !== "deck") {
@@ -2601,12 +2601,13 @@
             const rows=l.report?.rows;
             return h("details",{},h("summary",{},(l.notions.length-weak.length)+"/"+l.notions.length+" notions rappelées · "+
                 (weak.length?"À travailler : "+weak.slice(0,3).map(n=>n.libelle).join(", "):"Prêt à essayer le contrôle blanc")),
-                l.notions.map(n=>h("p",{},n.libelle+" · "+labels[level(n)],(l.proofs[n.id]?.history||[]).map(([time,type])=>h("small",{}," · "+type+" "+new Date(time).toLocaleDateString("fr-FR"))))),
+                l.notions.map(n=>h("p",{},n.libelle+" · "+labels[level(n)]+(level(n)===3 && !DATA.quizzes.find(q=>q.id===l.id)?.questions.some(q=>q.notion===n.id && q.reponses && !l.proofs[n.id].seen.includes(q.id))?" · prévoir un contrôle inédit":"")+(l.proofs[n.id]?.due?" · rappel "+new Date(l.proofs[n.id].due).toLocaleString("fr-FR",{timeZone:"Europe/Paris"}):""),(l.proofs[n.id]?.history||[]).map(([time,type])=>h("small",{}," · "+type+" "+new Date(time).toLocaleDateString("fr-FR"))))),
                 rows?h("div",{},"Dernier blanc · "+rows.filter(x=>x.ok).length+"/"+rows.filter(x=>x.ok!==null).length+" vérifiables"+(l.report.seen?" · déjà vu":""),
                     rows.map(x=>h("p",{},(x.ok===null?"Autoévaluation":x.ok?"Confirmé":"À revoir")+" · "+x.question+" → "+x.answer+" · "+x.correction))):null);
         }
         // Prête pour le contrôle ? Part des questions au moins « Rappelée » (réussie sans choix)
         function readiness(l) {
+            if(l.notions) return l.pret===100?["ok","Prêt à essayer le contrôle blanc"]:["mid","Notions à travailler"];
             if (l.pret >= 90) return ["ok", "✅ Prête (" + l.pret + " %)"];
             if (l.pret >= 60) return ["mid", "🟡 Presque (" + l.pret + " %)"];
             return ["ko", "🔴 Pas encore (" + l.pret + " %)"];
