@@ -7,7 +7,7 @@ function packet_(input, previous) {
   const keys = (v,list) => v && typeof v==='object' && !Array.isArray(v)
     && Object.keys(v).every(k=>list.split(' ').includes(k));
   const strings = (a,n,max) => Array.isArray(a) && a.length && a.length<=n && a.every(s=>str(s,max));
-  const norm = s=>s.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu,'');
+  const norm = s=>s.toLowerCase().normalize('NFKC').replace(/[^\p{L}\p{N}\p{Sm}\-]+/gu,'');
   if (!keys(input,'version titre matiere notions exercices blanc alertes') ||
       input.version!==data.version || JSON.stringify(input).length>120000)
     return {data,errors:['Format ou version incorrecte, ou réponse trop longue.']};

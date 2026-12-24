@@ -232,6 +232,7 @@ function readSrs_(raw) {
 // Version envoyée aux pages : sans la séance en cours ni les identifiants d'opérations
 function presentSrs_(r) {
   var data = { it: r.it, exam: r.exam || '', plan: r.plan || [], tf: !!r.tf, cfg: !!r.cfg, mode: r.mode || 'actif', ses: (r.ses || []).slice(-MAX_SESSIONS_KEPT), syn: r.syn || {} };
+  if (r.report) data.report=r.report;
   if (r.proofs) data.proofs=r.proofs;
   if (r.memoryCues) data.memoryCues = r.memoryCues;
   return data;
@@ -1214,6 +1215,7 @@ function lessonSummary_(quiz, r) {
   var total = quiz.questions.length;
   return {
     id: quiz.id, titre: quiz.titre, emoji: quiz.emoji, matiere: quiz.matiere, total: total,
+    ...(quiz.notions ? {notions:quiz.notions,proofs:r.proofs||{},report:r.report} : {}),
     niveaux: niveaux, erreurs: erreurs, aReviser: aReviser, maj: maj,
     pret: total ? Math.round((niveaux[2] + niveaux[3] + niveaux[4]) / total * 100) : 0,
     // avancement de l'apprentissage : découverte 1/3, rappelée 2/3, ancrée ou maîtrisée 3/3
@@ -1906,4 +1908,42 @@ function evidence_(r,q,now,ok,independent,sid) {
   }
   p.history=[...p.history,[now,kind,q.id,p.level]].slice(-16);
   return proofs;
+}
+
+function startMock(classe,pseudo,pin,id) {
+  return withSrs_(classe,pseudo,pin,id,(r,quiz)=>{
+    if(!quiz.blanc) throw new Error('Contrôle inaccessible.');
+    if(!r.mock) {
+      const used=r.used||[];
+      const ids=quiz.notions.map(n=>{
+        const pool=quiz.blanc.filter(q=>q.notion===n.id);
+        return (pool.find(q=>!used.includes(q.id))||pool[0]).id;
+      });
+      r.mock={token:Utilities.getUuid(),ids,seen:ids.some(id=>used.includes(id))};
+      r.used=[...new Set([...used,...ids])];
+    }
+    const {token,ids,seen}=r.mock;
+    return {token,seen,questions:ids.map(id=>quiz.blanc.find(q=>q.id===id).question)};
+  });
+}
+
+function submitMock(classe,pseudo,pin,id,token,answers,opId) {
+  return withSrs_(classe,pseudo,pin,id,(r,quiz,now)=>{
+    if(r.report?.token===token && token) return r.report;
+    if(!quiz.blanc || !r.mock || r.mock.token!==token || !Array.isArray(answers) ||
+       answers.length!==r.mock.ids.length || answers.some(a=>typeof a!=='string'||a.length>1000))
+      throw new Error('Contrôle invalide.');
+    const normalize=s=>s.trim().toLowerCase().replace(/\s+/g,' ').replace(/(\d),(\d)/g,'$1.$2');
+    const rows=r.mock.ids.map((id,i)=>{
+      const q=quiz.blanc.find(x=>x.id===id);
+      const ok=q.modele?null:q.reponses.some(a=>normalize(a)===normalize(answers[i]));
+      if(ok===false) evidence_(r,q,now,false,false,token);
+      return {question:q.question,notion:q.notion,answer:answers[i],ok,
+        correction:(q.modele?q.modele+' · '+q.criteres.join(' · '):q.reponses.join(' / '))+' — '+q.explication};
+    });
+    r.report={token,rows,date:now,seen:r.mock.seen};
+    rememberOpSrs_(r,opId);
+    delete r.mock;
+    return r.report;
+  });
 }

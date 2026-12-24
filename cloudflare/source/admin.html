@@ -2594,6 +2594,17 @@
         function levelLegendAdmin(l) {
             return h("div", { class: "lvl-legend" }, LEVELS.map((x, i) => h("span", { class: "leg" }, h("i", { class: "lvl-dot l" + i }), x[1] + " " + x[0] + " " + l.niveaux[i])));
         }
+        function proofDetail(l) {
+            const labels=["À découvrir","Découverte","Rappelée","Ancrée","Maîtrisée"];
+            const level=n=>l.proofs[n.id]?.level||0;
+            const weak=l.notions.filter(n=>level(n)<2);
+            const rows=l.report?.rows;
+            return h("details",{},h("summary",{},(l.notions.length-weak.length)+"/"+l.notions.length+" notions rappelées · "+
+                (weak.length?"À travailler : "+weak.slice(0,3).map(n=>n.libelle).join(", "):"Prêt à essayer le contrôle blanc")),
+                l.notions.map(n=>h("p",{},n.libelle+" · "+labels[level(n)],(l.proofs[n.id]?.history||[]).map(([time,type])=>h("small",{}," · "+type+" "+new Date(time).toLocaleDateString("fr-FR"))))),
+                rows?h("div",{},"Dernier blanc · "+rows.filter(x=>x.ok).length+"/"+rows.filter(x=>x.ok!==null).length+" vérifiables"+(l.report.seen?" · déjà vu":""),
+                    rows.map(x=>h("p",{},(x.ok===null?"Autoévaluation":x.ok?"Confirmé":"À revoir")+" · "+x.question+" → "+x.answer+" · "+x.correction))):null);
+        }
         // Prête pour le contrôle ? Part des questions au moins « Rappelée » (réussie sans choix)
         function readiness(l) {
             if (l.pret >= 90) return ["ok", "✅ Prête (" + l.pret + " %)"];
@@ -2805,6 +2816,7 @@
                 const dateIn = h("input", { type: "date", class: "exam-input", value: l.exam || "", "aria-label": "Date du contrôle" });
                 const plan = planText(l);
                 return h("div", { class: "lesson", "data-quiz": l.id },
+                    l.notions ? proofDetail(l) : null,
                     h("div", { class: "ld-title" }, (l.emoji || "📘") + " " + l.titre),
                     s ? h("div", { class: "lesson-actions exam-row" },
                         h("label", { class: "exam-label" }, "📅 Date du contrôle : ", dateIn),

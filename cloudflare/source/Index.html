@@ -1209,6 +1209,12 @@
                 content.replaceChildren(h("div", { class: "panel" }, parts));
                 return;
             }
+            if (quiz.notions) {
+                const remaining=quiz.notions.filter(n=>(r.proofs?.[n.id]?.level||0)<2).length;
+                parts.push(h("p",{},remaining?"Encore "+remaining+" notion(s) à travailler":"Prêt à essayer le contrôle blanc"));
+                if (!remaining || procheControle(quiz) || r.report) parts.push(h("button",{class:"btn",onclick:()=>mockScreen(quiz)},"Faire mon contrôle blanc"));
+                if (r.report) parts.push(mockReport(r.report));
+            }
             // contrôle et plan
             const examLine = h("div", { class: "exam-line" },
                 x ? h("span", {}, (examBadge(quiz) || "📅 Contrôle") + (x.express ? " · révision express" : "")) : h("span", {}, r.mode === "entretien" ? "🧠 En mémoire : rappels espacés" : "📅 Pas de contrôle prévu"),
@@ -1229,11 +1235,45 @@
             const main = due || fresh
                 ? h("button", { class: "btn big-btn", onclick: () => startSession({ quiz }) }, due ? `▶ Réviser maintenant (${plural(due, "question", "questions")})` : `▶ Découvrir la suite (${plural(fresh, "question", "questions")})`)
                 : h("button", { class: "btn big-btn", onclick: () => startSession({ quiz, bonus: true }) }, "▶ Séance bonus");
+            if(quiz.notions && (due||fresh)) main.textContent="Réviser maintenant";
             parts.push(h("div", { class: "etape-msg", role: "status" }, h("strong", {}, st.statut),
                 !due && !fresh ? h("div", { class: "hint-small" }, "Ta mémoire travaille d'ici là. Une séance bonus est possible : tes erreurs y comptent, mais elle ne fait pas avancer le plan.") : null));
             parts.push(h("div", { class: "actions" }, main,
                 h("button", { class: "btn secondary", onclick: () => startDeck(deckOf(quiz), { back: "← Retour à la leçon", onBack: () => openLesson(quiz) }) }, "🃏 Voir les cartes")));
             content.replaceChildren(h("div", { class: "panel lesson-screen" }, parts));
+        }
+        function mockReport(report) {
+            const rows=report.rows;
+            return h("details",{},h("summary",{},"Dernier contrôle · "+rows.filter(x=>x.ok).length+"/"+rows.filter(x=>x.ok!==null).length+" vérifiables"),
+                rows.map(x=>h("p",{},(x.ok===null?"À comparer soi-même, sans preuve objective":x.ok?"Réussi":"À retravailler")+" · "+x.question+" → "+x.answer+" · "+x.correction)));
+        }
+        async function mockScreen(quiz) {
+            const res=await enqueue("startMock",quiz.id);
+            if(!res.ok) return alert(res.error);
+            const {token,questions,seen}=res.value;
+            const key="mock-"+token;
+            const saved=JSON.parse(localStorage.getItem(key)||"[]");
+            const fields=questions.map((q,i)=>h("textarea",{class:"saisie",rows:3,maxlength:1000,
+                oninput:()=>localStorage.setItem(key,JSON.stringify(fields.map(f=>f.value)))},saved[i]||""));
+            const back=h("button",{class:"back",onclick:()=>openLesson(quiz)},"← Retour à la leçon");
+            const submit=h("button",{class:"btn",onclick:async()=>{
+                submit.disabled=true;
+                const end=await enqueue("submitMock",quiz.id,token,fields.map(f=>f.value));
+                if(!end.ok){submit.disabled=false;return alert(end.error);}
+                localStorage.removeItem(key);
+                const r=srsOf(quiz.id);
+                r.report=end.value;
+                for(const row of r.report.rows) if(row.ok===false) {
+                    r.proofs ||= {};
+                    r.proofs[row.notion]={level:0,due:0,error:true};
+                }
+                const report=mockReport(r.report);
+                report.open=true;
+                content.replaceChildren(h("div",{class:"panel"},back,h("h2",{},"Ton bilan"),report));
+            }},"Terminer et voir mon bilan");
+            content.replaceChildren(h("div",{class:"panel"},back,h("h2",{},"Contrôle blanc"),
+                h("p",{},seen?"Certaines questions ont déjà été vues.":"Sans aide. Tu verras les corrections à la fin."),
+                questions.map((q,i)=>h("label",{},h("p",{},q),fields[i])),submit));
         }
         function changeMode(quiz, mode) {
             const status = h("div", { class: "etape-msg", role: "status" }, "Enregistrement…");
