@@ -89,7 +89,7 @@ function getStudentData(classe, pseudo, pin) {
   quizzes.forEach(function (q) { srs[q.id] = presentSrs_(readSrs_(props[srsKey_(st.id, q.id)])); });
   var data = {
     student: { id: st.id, classe: st.classe, pseudo: st.pseudo },
-    quizzes: quizzes.map(withoutPour_),
+    quizzes: quizzes.map(function (q) { var c = withoutPour_(q); delete c.blanc; delete c.creation; return c; }),
     decks: decks,
     srs: srs,
     now: Date.now()
@@ -1386,6 +1386,7 @@ function save_(prefix, clean, requestedId, fam, famIds) {
     var existing = null;
     if (requestedId && /^[a-z0-9-]{1,60}$/.test(requestedId)) existing = getItem_(store, prefix, requestedId);
     if (existing && (existing.fam || '') !== (fam || '')) throw new Error('Élément introuvable.');
+    if (existing && existing.notions) throw new Error('Pour préserver les preuves, crée une nouvelle préparation.');
     if (fam) clean.fam = fam;
     if (existing) {
       clean.id = existing.id;
@@ -1833,3 +1834,27 @@ var DISCOVER_CATALOG_ = {
       game: { shots: [{ c: [-60, 170], e: [150] }, { c: [330, 120], e: [96] }, { c: [-40, 110], e: [226] }] } }
   ]
 };
+
+function sendPreparation(cred, packet, student, exam, token) {
+  const me = checkAdmin_(cred), ids = familyIds_(me);
+  if (!ids.includes(student) || !/^[a-f0-9-]{36}$/.test(token)) throw new Error('Destinataire ou envoi invalide.');
+  const {data,errors}=packet_(packet);
+  if (errors.length) throw new Error(errors.join(' · '));
+  const existing=list_(QUIZ_PREFIX).find(q=>ownedBy_(me)(q) && q.creation===token);
+  if (existing) return {id:existing.id};
+  const r=defaultSrs_();
+  applyPlan_(r,exam,true,Date.now());
+  const quiz=validateQuiz_({titre:data.titre,matiere:data.matiere,pour:[student],questions:data.exercices},ids);
+  quiz.creation=token;
+  quiz.notions=data.notions;
+  quiz.blanc=data.blanc;
+  quiz.version=data.version;
+  quiz.alertes=data.alertes;
+  quiz.questions.forEach((q,i)=>{
+    const {id,notion,forme}=data.exercices[i];
+    Object.assign(q,{variante:id,notion,forme});
+  });
+  const result=save_(QUIZ_PREFIX,quiz,null,me.fam,ids);
+  PropertiesService.getScriptProperties().setProperty(srsKey_(student,result.id),JSON.stringify(r));
+  return result;
+}

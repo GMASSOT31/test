@@ -790,6 +790,16 @@
                 <h2>Leçons</h2>
                 <p>Crée et organise les révisions de tes enfants.</p>
             </div>
+            <button type="button" class="btn" id="prepare">Préparer un contrôle</button>
+            <dialog id="preparation" style="border:0;border-radius:20px;width:min(92vw,520px);color:var(--navy);padding:22px;overflow-wrap:anywhere">
+              <style>
+                #preparation::backdrop {background:#13204b99}
+                #preparation :is(input,textarea,select,button){display:block;width:100%;margin:10px 0;min-height:44px;font-size:16px}
+                #preparation :is(input,textarea,select){border:1px solid #bac7df;border-radius:10px;padding:10px}
+                #preparation summary {cursor:pointer;padding:12px 0}
+              </style>
+              <div id="steps"></div>
+            </dialog>
             <div class="lesson-create-actions" role="group" aria-label="Créer dans Leçons">
                 <button class="lesson-action" id="tab-quiz-ajout" type="button">
                     <span class="lesson-disc quiz-disc" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h11a2 2 0 0 1 2 2v3M5 4v15a1 1 0 0 0 1 1h5M5 4h-1m4 5h6m-6 4h3m5 4h6m-3-3v6"/></svg></span>
@@ -3437,6 +3447,7 @@ ${UX_STYLES}` }
         $("lock").addEventListener("click", () => formulaireComplet(false));
 
         resetQuizForm();
+        // PREPARATION
         resetDeckForm();
         go("programmes");
         if (PROFILS) {

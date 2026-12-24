@@ -10,7 +10,7 @@ const read = f => fs.readFileSync(path.join(AS, f), 'utf8');
 const { applyTheme } = require('./theme/theme.cjs');   // identité visuelle QUIZy, propre à la version Cloudflare
 
 // ---------- serveur ----------
-const contenu = read('Contenu.gs'), code = read('Code.gs');
+const contenu = read('Contenu.gs'), code = read('Code.gs') + read('contract.js');
 const names = new Set();
 for (const src of [contenu, code]) {
   for (const m of src.matchAll(/^function\s+([A-Za-z_$][\w$]*)\s*\(/gm)) names.add(m[1]);
@@ -96,7 +96,8 @@ eleve = replaceOnce(eleve, '<!-- apercu-partage -->', sharePreview({
   alt: 'QUIZy. Révise en jouant ! Un quiz et une carte de révision illustrés.',
 }), 'aperçu de partage du site');
 
-let parents = applyTheme(read('admin.html'), 'parents');
+let parents = applyTheme(read('admin.html'), 'parents')
+  .replace('// PREPARATION', () => read('contract.js') + read('prepare.js'));
 parents = replaceOnce(parents, '<title>QUIZy · Parents</title>', head('manifest-parents.webmanifest', 'QUIZy · Parents'), 'titre de l\'espace parents');
 parents = parents.replace(EXEC, '/exec').replace('href="/exec"', 'href="/"');
 parents = replaceOnce(parents, '$("to-student").getAttribute("href") + "?p=admin"', 'location.origin + "/parents"', 'adresse de l\'espace parents à donner');
