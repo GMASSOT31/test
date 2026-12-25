@@ -1,8 +1,11 @@
-// Seuls les six compteurs agrégés entrent dans les sauvegardes.
+// Compteurs agrégés : conserver les données A/B/C historiques et étendre la liste sans migration.
+const LANDING_VARIANT_COUNT = 4;
 function landingCounts_() {
-  return JSON.parse(
+  const totals = JSON.parse(
     PropertiesService.getScriptProperties().getProperty('landing_abc') || '[[0,0],[0,0],[0,0]]',
   );
+  while (totals.length < LANDING_VARIANT_COUNT) totals.push([0, 0]);
+  return totals;
 }
 
 function countLanding_(variant, index) {
@@ -21,7 +24,7 @@ function landingLimit_(key, max) {
 
 // Identifiant de session éphémère par onglet, sans IP ni profil.
 function landingVisit(id, variant) {
-  if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id) || ![1, 2, 3].includes(variant)) return false;
+  if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id) || !Number.isInteger(variant) || variant < 1 || variant > LANDING_VARIANT_COUNT) return false;
   const key = 'abc|' + id,
     cache = CacheService.getScriptCache();
   if (!cache.get(key)) {

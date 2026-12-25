@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const w = makeWorldCf(),
   url = page('bienvenue');
-const offers = ['Il a réussi', '19 h 17', 'Réussir un QCM'];
+const offers = ['Il a réussi', '19 h 17', 'Réussir un QCM', '19 h 17'];
 (async () => {
   const browser = await chromium.launch();
   try {
@@ -22,9 +22,16 @@ const offers = ['Il a réussi', '19 h 17', 'Réussir un QCM'];
     const title = () => p.locator('h1').innerText();
     for (const width of [390, 1366, 320]) {
       await p.setViewportSize({ width, height: 844 });
-      for (const v of [1, 2, 3]) {
+      for (const v of [1, 2, 3, 4]) {
         await p.goto(url + '?v=' + v);
         assert((await title()).includes(offers[v - 1]));
+        assert.equal(await p.locator('.openloop').isVisible(), v === 4);
+        assert.equal(await p.locator('.science').isVisible(), v === 4);
+        assert.equal(await p.locator('.outcome').isVisible(), v === 4);
+        if (v === 4) {
+          assert((await p.locator('.openloop').innerText()).includes('Mais est-ce suffisant'));
+          assert.equal(await p.locator('.science .card').count(), 4);
+        }
         await p.evaluate(() => document.fonts.ready);
         assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         if (width !== 320)
@@ -50,6 +57,8 @@ const offers = ['Il a réussi', '19 h 17', 'Réussir un QCM'];
     assert(!w.props.landing_abc);
     await p.goto(url);
     const first = await title();
+    assert(first.includes(offers[3]));
+    assert(await p.locator('.science').isVisible());
     await p.reload();
     assert.equal(await title(), first);
     await p.goto(url + '?v=3');
@@ -61,6 +70,7 @@ const offers = ['Il a réussi', '19 h 17', 'Réussir un QCM'];
     await p.getByText('Demande reçue').waitFor();
     await p.reload();
     const totals = () => w.run('adminData', ADM).landingCounts;
+    assert.deepEqual(totals(), [[0,0],[0,0],[0,0],[1,1]]);
     assert.deepEqual(
       totals().reduce(([a, b], [x, y]) => [a + x, b + y], [0, 0]),
       [1, 1],
@@ -85,24 +95,30 @@ const offers = ['Il a réussi', '19 h 17', 'Réussir un QCM'];
       }),
     );
     await disabled.goto(url);
-    assert((await disabled.locator('h1').innerText()).includes(offers[0]));
+    assert((await disabled.locator('h1').innerText()).includes(offers[3]));
     await disabled.reload();
-    assert((await disabled.locator('h1').innerText()).includes(offers[0]));
+    assert((await disabled.locator('h1').innerText()).includes(offers[3]));
     assert.deepEqual(totals(), baseline);
     await disabled.close();
-    for (const [i, n] of [0.1, 0.5, 0.9].entries()) {
+    for (const n of [1, 2, 3]) {
       const fresh = await browser.newContext();
-      await fresh.addInitScript((v) => {
-        Math.random = () => v;
-      }, n);
+      await fresh.addInitScript((v) => localStorage.setItem('quizy-abc', String(v)), n);
       const tab = await fresh.newPage();
       await tab.goto(url);
-      assert((await tab.locator('h1').innerText()).includes(offers[i]));
-      await tab.goto(url + '?v=' + (1 + ((i + 1) % 3)));
+      assert((await tab.locator('h1').innerText()).includes(offers[3]));
+      assert(await tab.locator('.science').isVisible());
+      await tab.goto(url + '?v=' + n);
+      assert(!(await tab.locator('.science').isVisible()));
       await tab.goto(url);
-      assert((await tab.locator('h1').innerText()).includes(offers[i]));
+      assert(await tab.locator('.science').isVisible());
       await fresh.close();
     }
+    // Les statistiques existantes A/B/C ne sont ni effacées ni attribuées à la version 4.
+    const historique = [[10, 2], [12, 3], [8, 1]];
+    w.props.landing_abc = JSON.stringify(historique);
+    assert.deepEqual(totals(), [...historique, [0, 0]]);
+    w.run('landingVisit', randomUUID(), 4);
+    assert.deepEqual(totals(), [...historique, [1, 0]]);
     const requests = () => w.run('adminData', ADM).applications;
     w.run('requestAdmission', 'ADULTE@example.invalid', '', '');
     assert.equal(requests().length, 1);
@@ -154,7 +170,7 @@ const offers = ['Il a réussi', '19 h 17', 'Réussir un QCM'];
     for (const path of ['/', '/parents', '/installer', '/?invitation=1'])
       assert.equal((await ctx.request.get(new URL(path, url).href)).status(), 200);
     assert.deepEqual(errors, []);
-    console.log('OK 3 variantes, CTA, attribution, mesures, accès, invitation, limites et anciennes routes');
+    console.log('OK 4 variantes, CTA, attribution, mesures, accès, invitation, limites et anciennes routes');
   } finally {
     await browser.close();
   }

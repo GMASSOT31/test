@@ -351,3 +351,43 @@ dialog .cta {
     display: none;
   }
 }
+
+/* Maquette combinée, réservée à la version 4. Les anciennes variantes gardent leur apparence. */
+[hidden] {display:none!important}
+.landing-mix{--ink:#102b52;--accent:#414e98;--gold:#ffd078;--muted:#52647e;text-align:left;background:#fff}
+.landing-mix .hero{padding-top:30px;padding-bottom:48px}
+.landing-mix .hero h1{font-size:clamp(38px,5vw,66px)}
+.landing-mix .eyebrow{font-size:13px;font-weight:950;letter-spacing:.11em;text-transform:uppercase;color:#414e98;margin:0 0 12px}
+.landing-mix .night .eyebrow{color:#ffd078}
+.landing-mix .wrap{max-width:1120px;width:90%;margin:auto}
+.landing-mix .openloop{padding:60px 0}
+.landing-mix .split{display:grid;grid-template-columns:1fr 1fr;gap:46px;align-items:center}
+.landing-mix .split p:not(.eyebrow){margin:16px 0;color:var(--muted);max-width:520px;font-size:19px}
+.landing-mix .split img{width:100%;border-radius:28px;object-fit:cover;display:block;aspect-ratio:1.45;box-shadow:0 10px 30px #102b5214}
+.landing-mix .steps{padding:48px 0;text-align:center;border-top:1px solid #e8ebf7}
+.landing-mix .steps p:not(.eyebrow){color:var(--muted)}
+.landing-mix .science{background:#f3f4ff;padding:60px 0}
+.landing-mix .science .lead{max-width:680px;margin:12px auto 28px;color:var(--muted);text-align:center}
+.landing-mix .science h2,.landing-mix .science .eyebrow{text-align:center}
+.landing-mix .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.landing-mix .card{background:white;border:1px solid #e4e6f5;padding:20px;border-radius:20px;box-shadow:0 3px 12px #102b5208;min-height:180px}
+.landing-mix .mark{font-size:13px;letter-spacing:.07em;color:#414e98;background:#eeeffe;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;min-height:34px;min-width:34px;font-weight:950;margin-bottom:12px}
+.landing-mix .card h3{margin:0 0 7px;font-size:19px;font-weight:950;line-height:1.2}
+.landing-mix .card p{font-size:16px;line-height:1.45;color:var(--muted)}
+.landing-mix .refs{margin:20px auto 0;font-size:12px;line-height:1.5;color:var(--muted);text-align:center}
+.landing-mix .refs a{font-size:12px;padding:2px 0;font-weight:750}
+.landing-mix .outcome{padding:56px 0}
+.landing-mix .outcome .wrap{display:grid;grid-template-columns:1fr .85fr;align-items:center;gap:40px}
+.landing-mix .outcome p:not(.eyebrow){color:var(--muted);margin:14px 0;font-size:18px}
+.landing-mix .score{border:1px solid #e0e4f2;border-radius:24px;padding:24px;background:#fff;box-shadow:0 10px 35px #102b520e}
+.landing-mix .score strong{display:block;font-size:28px;color:#102b52;font-weight:950}
+.landing-mix .progress{height:9px;border-radius:9px;background:#e6e9f4;margin:12px 0 18px;overflow:hidden}
+.landing-mix .progress i{display:block;height:100%;width:80%;background:#26a786;border-radius:9px}
+.landing-mix .row{display:flex;justify-content:space-between;align-items:center;font-size:15px;margin-top:8px;gap:12px}
+.landing-mix .pill{font-size:12px;font-weight:900;border-radius:50px;padding:5px 10px;background:#def6ec;color:#136a54}
+.landing-mix .pill.wait{background:#fff0cc;color:#865b13}
+.landing-mix .end{text-align:center}
+.landing-mix .end p{color:var(--muted)}
+.landing-mix .cta{min-height:48px}
+@media(max-width:760px){.landing-mix .hero{padding-bottom:32px}.landing-mix .hero h1{font-size:clamp(32px,9vw,42px)}.landing-mix .split{grid-template-columns:1fr;gap:18px}.landing-mix .split p:not(.eyebrow){font-size:17px;margin:12px 0}.landing-mix .split img{aspect-ratio:1.6;border-radius:22px}.landing-mix .openloop{padding:36px 0}.landing-mix .science{padding:36px 0}.landing-mix .science .lead{font-size:16px;margin-bottom:18px}.landing-mix .grid{grid-template-columns:1fr 1fr;gap:9px}.landing-mix .card{padding:14px;min-height:0;border-radius:16px}.landing-mix .card h3{font-size:16px}.landing-mix .card p{font-size:14px}.landing-mix .mark{margin-bottom:7px}.landing-mix .outcome{padding:36px 0}.landing-mix .outcome .wrap{grid-template-columns:1fr;gap:15px}.landing-mix .score{padding:18px}.landing-mix .score strong{font-size:24px}.landing-mix .row{font-size:13px}.landing-mix .pill{font-size:11px}.landing-mix .eyebrow{font-size:11px}.landing-mix .outcome p:not(.eyebrow){font-size:16px}}
+@media(max-width:350px){.landing-mix .grid{grid-template-columns:1fr}.landing-mix .cta{font-size:16px}.landing-mix .row{flex-wrap:wrap}}
