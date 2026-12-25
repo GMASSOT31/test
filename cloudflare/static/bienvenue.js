@@ -17,16 +17,26 @@ const offers = [
     'ce n’est pas maîtriser sa leçon.',
     'Saurait-il expliquer sa réponse avec un autre exemple ? C’est là que vous voyez ce qu’il a compris.',
   ],
+  [
+    '19 h 17.',
+    'Demain, il a contrôle.',
+    'Vous rentrez du travail. Il reste le dîner, les devoirs… et cette leçon. Un quiz peut être prêt en quelques secondes. Mais comment savoir ce que votre enfant a vraiment compris ?',
+    'soir',
+  ],
 ];
+// Identifiants dans l'ordre de offers. Activer deux variantes ou plus pour un nouveau test.
+const ACTIVE_VARIANTS = [4];
 const campaign = new URLSearchParams(location.search).get('v');
-const forced = ['1', '2', '3'].includes(campaign);
-let variant = forced ? Number(campaign) : 1;
+const forced = /^\d+$/.test(campaign || '') && Number(campaign) >= 1 && Number(campaign) <= offers.length;
+let variant = forced ? Number(campaign) : ACTIVE_VARIANTS[0];
 let visit = '';
 if (!forced) {
   try {
-    const saved = localStorage.getItem('quizy-abc');
-    variant = ['1', '2', '3'].includes(saved) ? Number(saved) : 1 + Math.floor(Math.random() * 3);
-    localStorage.setItem('quizy-abc', String(variant));
+    // Une affectation stable par configuration d'expérience, sans réutiliser l'ancien test A/B/C.
+    const attribution = 'quizy-landing:' + ACTIVE_VARIANTS.join('-');
+    const saved = Number(localStorage.getItem(attribution));
+    variant = ACTIVE_VARIANTS.includes(saved) ? saved : ACTIVE_VARIANTS[Math.floor(Math.random() * ACTIVE_VARIANTS.length)];
+    localStorage.setItem(attribution, String(variant));
     const session = JSON.parse(sessionStorage.getItem('quizy-visit') || 'null');
     const current =
       session?.expires > Date.now() && session.variant === variant
@@ -35,10 +45,15 @@ if (!forced) {
     sessionStorage.setItem('quizy-visit', JSON.stringify(current));
     visit = current.id;
   } catch {
-    variant = 1;
+    variant = ACTIVE_VARIANTS[0];
   } // Repli stable sans mesure si le stockage est interdit.
 }
 const el = (selector) => document.querySelector(selector);
+const mix = variant === 4;
+document.body.classList.toggle('landing-mix', mix);
+document.querySelectorAll('.mix-only').forEach((item) => { item.hidden = !mix; });
+document.querySelectorAll('.legacy-only').forEach((item) => { item.hidden = mix; });
+if (mix) { const image = el('.openloop img'); image.src = image.dataset.src; }
 const [title, accent, story, photo] = offers[variant - 1];
 const highlight = document.createElement('span');
 highlight.textContent = accent;
