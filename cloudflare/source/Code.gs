@@ -1269,7 +1269,8 @@ function backupData(cred) {
   var props = PropertiesService.getScriptProperties().getProperties();
   delete props.ADMIN_PASSWORD;
   delete props[OWNER_HASH_KEY];
-  Object.keys(props).forEach(function (k) { if (k.indexOf(SHARE_PREFIX) === 0) delete props[k]; });   // liens SMS : jamais sauvegardés
+  delete props[SHARE_ACCESS_KEY];   // envoi par SMS : ni le réglage ni les liens ne sont sauvegardés
+  Object.keys(props).forEach(function (k) { if (k.indexOf(SHARE_PREFIX) === 0) delete props[k]; });
   return { date: Date.now(), schema: 3, proprietes: props };
 }
 

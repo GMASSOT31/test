@@ -8,13 +8,13 @@ Passation entre Claude Code et Codex. [CLAUDE.md](../CLAUDE.md) décrit le dép�
 |---|---|
 | Branche | `claude/jolly-fermat-7vul9r`, depuis main dbdec03. Ni fusionnée, ni publiée |
 | Demande | Partage par SMS sans compte, selon la maquette et le cahier des charges validés par Gaby le 28 décembre. Pilote : famille de Gaby seule |
-| État à la livraison | Coupé (`share_access` absent), aucune migration. Verrou `SHARE_PILOT` côté serveur |
-| Tests | 49-partage-sms : 135 contrôles, 0 échec. Suite complète : 45/46 suites vertes, 1 384 contrôles ; 33-partage-familles garde les 7 mêmes échecs que main. 26-admin-familles s’est arrêtée une fois sans résultat pendant l’exécution en parallèle, puis trois passages complets réussis |
-| Vrai moteur Workers en local | Installation, activation, envoi, trois destinataires, réseau coupé, coupure du lien : conformes, données fictives |
+| État à la livraison | Coupé (`share_access` absent), aucune migration. Verrou `SHARE_PILOT` appliqué à chaque appel ; réglage et liens exclus de la sauvegarde et de l’import (recette de Fify du 28 décembre) |
+| Tests | 49-partage-sms : 152 contrôles, 0 échec, dont le verrou du pilote (réglage injecté, lien falsifié, sauvegarde altérée). Suite complète : 45/46 suites vertes, 1 401 contrôles ; 33-partage-familles garde les 7 mêmes échecs que main. Lancer les suites l’une après l’autre : en parallèle, une suite s’arrête parfois sur un conflit de port (EADDRINUSE) |
+| Vrai moteur Workers en local | Installation, activation, envoi, trois destinataires, réseau coupé, coupure du lien ; base et sauvegarde altérées avec une famille étrangère : conformes, données fictives |
 | Non vérifié | iPhone et Android physiques (T1 à T6 du cahier), lecteurs d’écran, consommation du quota Cloudflare |
 
 **Prochaine action** : recette indépendante de la PR par Fify, essais T1 à T6 sur de vrais téléphones, puis décision de fusion et de publication.
-En cas de retour à une version antérieure, exporter seulement après avoir désactivé l’envoi : une version ancienne n’écarte pas les clés `partage_*` de la sauvegarde.
+En cas de retour à une version antérieure, exporter seulement après avoir désactivé l’envoi : une version ancienne n’écarte ni `share_access` ni les clés `partage_*` de la sauvegarde. La version courante les ignore à l’import.
 
 ## État vérifié le 18 décembre 2026 (Fil)
 

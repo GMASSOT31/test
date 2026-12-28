@@ -149,7 +149,7 @@ l’accès dans son navigateur. Le dossier de configuration reste en dehors du d
 ```bash
 cd cloudflare && npm ci                 # dépendances (wrangler 4, mermaid pour la suite 34)
 node build.cjs                          # construction seule → public/ + src/*.gen.js
-cd .. && node tests/run-all.cjs         # toutes les suites (cible cloudflare) — 46 suites, 1 384 contrôles ; la suite 33 garde 7 échecs déjà présents sur main
+cd .. && node tests/run-all.cjs         # toutes les suites (cible cloudflare) — 46 suites, 1 401 contrôles ; la suite 33 garde 7 échecs déjà présents sur main
 QUIZY_TARGET=cloudflare node tests/36-installation.js   # une suite
 cd cloudflare && npx wrangler dev       # site local (base locale vide → /installer ; mettre INSTALL_CODE dans .dev.vars)
 npx wrangler deploy                     # ⚠️ MISE EN LIGNE immédiate, données réelles (construit avant d'envoyer)
@@ -217,8 +217,8 @@ La route /bienvenue est distincte de l'accueil élève. Pour vérifier sans mesu
 **Repli** — Ne pas réactiver directement le Worker du 18 décembre sur une base contenant de nouveaux quiz. Il pourrait inclure les questions réservées dans getStudentData. La branche codex/repli-quizy-protege, commit fae3eca, reprend cette version en masquant les préparations aux élèves et invités et en bloquant leur réécriture par l'éditeur classique. La compiler dans un deuxième répertoire, puis lancer depuis la version combinée `node cloudflare/recette/repli.cjs /chemin/absolu/du/repli/cloudflare`. En cas de besoin et avec validation, préparer un correctif depuis main reprenant les sources applicatives de ce repli, tester, fusionner et avancer publication-quizy normalement. Conserver les données, sans réimport ni migration inverse. Les nouvelles admissions sont indisponibles pendant ce repli et les codes continuent d'expirer.
 
 ## 15. Envoi d’un quiz par SMS, sans compte (pilote)
-Coupé par défaut (`share_access` absent). Seul l’administrateur principal l’active : Espace parents → menu 👤 → 📩 Envoi par SMS. Pendant le pilote, `SHARE_PILOT` (`source/partage.js`) réserve l’envoi à sa famille : `setShareAccess` refuse toute autre famille. Ne pas lever ce verrou sans accord explicite de l’utilisateur.
+Coupé par défaut (`share_access` absent). Seul l’administrateur principal l’active : Espace parents → menu 👤 → 📩 Envoi par SMS. Pendant le pilote, `SHARE_PILOT` (`source/partage.js`) réserve l’envoi à sa famille : `shareAllowed_` l’impose à chaque création, liste, ouverture et réponse, même si `share_access` contient d’autres familles ; `setShareAccess` les refuse aussi. Ne pas lever ce verrou sans accord explicite de l’utilisateur.
 - QUIZy n’envoie aucun SMS : il ouvre Messages avec un texte prérempli. Écrire « Le lien est prêt », jamais « SMS envoyé ».
 - Seules les questions à choix sans image (énoncé ni correction) partent, 5 au minimum. `openQuizShare` construit sa réponse par liste blanche : ne jamais y copier une question entière. La correction vient de `checkQuizShareAnswer`, une réponse à la fois.
 - Ni réponse, ni score, ni progression côté serveur ; le jeton n’est enregistré ni journalisé nulle part. Tout est revérifié à chaque appel ; désactiver supprime tous les liens.
-- Les liens sont exclus de la sauvegarde ; un import les coupe tous. Règles : `docs/LOGIQUE-APP.md` (section Envoi par SMS). Test : `QUIZY_TARGET=cloudflare node tests/49-partage-sms.js` ; ajouter `QUIZY_CAPTURES=<dossier>` pour enregistrer des captures.
+- `share_access` et `partage_*` sont exclus de la sauvegarde et de l’import : après une restauration, l’envoi est coupé et sans lien. Les règles entre familles se testent avec `makeWorldCf(…, { horsPilote: true })`, dans le harnais seulement. Règles : `docs/LOGIQUE-APP.md` (section Envoi par SMS). Test : `QUIZY_TARGET=cloudflare node tests/49-partage-sms.js` ; ajouter `QUIZY_CAPTURES=<dossier>` pour enregistrer des captures.

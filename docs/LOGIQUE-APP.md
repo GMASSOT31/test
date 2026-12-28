@@ -40,7 +40,7 @@ en morceaux `<clé>~0, <clé>~1…` avec une tête `{ _chunks, id, ajoute }`).
 | `ADMIN_PSEUDO` | pseudo de l'administrateur principal (choisi à sa 1re connexion) |
 | `ADMIN_PASSWORD` | mot de passe admin en clair (prioritaire ; sert de secours en cas d'oubli) |
 | `ADMIN_PASS_HASH` | `sel:hash` quand l'admin a changé son mot de passe depuis l'appli (`ADMIN_PASSWORD` est alors retiré) |
-| `share_access` | `{ on, familles }` : envoi par SMS ; absent = coupé |
+| `share_access` | `{ on, familles }` : envoi par SMS ; absent = coupé. `familles` est ignoré pendant le pilote. Exclu de la sauvegarde et de l’import |
 | `partage_<id>` | lien SMS : `{ kind, quizId, quizAjoute, fam, famAjoute, created, expires }`. `id` = empreinte du jeton, jamais le jeton. Exclu de la sauvegarde et de l’import |
 | `INVITE_CODE` | code d'invitation `XXXX-XXXX` (absent = inscriptions fermées) |
 
@@ -341,7 +341,8 @@ Aucun lecteur, lien ni appel tiers ; ni réponse, ni score, ni historique enregi
 ## Envoi par SMS (quiz sans compte)
 Un parent envoie une leçon par un lien `/q#<jeton>` ; le destinataire répond sans compte. Serveur : `source/partage.js`.
 
-- **Qui** : fonction coupée par défaut, activée par l’administrateur principal. Pilote : sa famille seulement (`SHARE_PILOT`).
+- **Qui** : fonction coupée par défaut, activée par l’administrateur principal. Pilote : sa famille seulement (`SHARE_PILOT`), vérifié à chaque création, liste, ouverture et réponse, quel que soit le contenu de `share_access`.
+- **Restauration** : un import coupe l’envoi et supprime tous les liens ; il faut le réactiver à la main. Réactiver une fonction coupée supprime aussi tout lien resté en base.
 - **Quoi** : les leçons du foyer et les leçons fournies que la famille voit ; jamais celle d’une autre famille, même partagée. Questions à choix sans aucune image, 5 au minimum. Les préparations de contrôle, `poker-all-in` et `poker-outs` sont exclus. Une image reste lisible par son adresse après la coupure du lien : aucune n’est donc envoyée.
 - **Lien** : 7 jours, 10 actifs par famille, 100 au total. Créé à l’ouverture de la feuille, coupé par « Annuler ». Il ne peut pas être réaffiché. Le message ne contient pas le titre.
 - **Partie** : 10 questions au plus, tirées au sort. Le serveur envoie les énoncés et les choix triés, puis corrige une réponse à la fois. La première réponse compte. Position et score restent dans l’onglet (`sessionStorage`).

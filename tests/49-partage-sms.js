@@ -3,7 +3,7 @@
 // QUIZY_CAPTURES=<dossier> : enregistre aussi des captures d'écran (aucune par défaut).
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
-const { makeWorld, install, login, page, CF, LEO, ADM, ok, summary } = require('./harness');
+const { makeWorld, makeWorldCf, install, login, page, CF, LEO, ADM, ok, summary } = require('./harness');
 
 const DAY = 86400000, MIN = 60000;
 const GONE = "Ce lien n'est plus disponible.";
@@ -78,21 +78,58 @@ const juste = question => 'Juste ' + /(\d+) \?$/.exec(question)[1];
   const faux = check(l1.token, q1.id, 'Autre 1').ok;
   ok(faux.ok === false && faux.correct === 'Juste 1' && faux.explication === 'SECRET-EXPLICATION 1' && Object.keys(faux).sort().join() === 'correct,explication,ok', 'correction calculée par le serveur, après la réponse');
 
-  // ---------- A4 : cloisonnement (deuxième famille ouverte ici en écrivant le réglage : l'interface du pilote le refuse) ----------
-  const ouvrirFamille = () => { w.props.share_access = JSON.stringify({ on: true, familles: [fam] }); };
-  ouvrirFamille();
-  const lf = create(DUP, 'quiz', famQuiz);
-  ok(open(lf.token).ok.titre === 'Leçon de la famille', 'A4 une famille autorisée envoie sa leçon');
-  w.run('setShare', ADM, 'quiz', main, [fam]);
-  ok(/introuvable/.test(T('createQuizShare', DUP, 'quiz', main).err), 'A4 leçon de l’administrateur, même partagée : refusée');
-  ok(/introuvable/.test(T('createQuizShare', ADM, 'quiz', famQuiz).err), 'A4 l’administrateur ne peut pas envoyer la leçon d’une famille');
-  ok(/introuvable/.test(T('createQuizShare', DUP, 'builtin', 'byzance').err), 'A4 leçon fournie que la famille ne voit pas : refusée');
-  const listF = w.run('listQuizShares', DUP), listA = w.run('listQuizShares', ADM);
-  ok(listF.links.map(l => l.id).join() === lf.id && listA.links.map(l => l.id).join() === l1.id, 'A4 chacun ne liste que ses liens');
-  ok(!JSON.stringify([listF, listA]).includes(l1.token) && !Object.keys(listF.questions).includes('quiz:' + main), 'A4 aucun jeton ni leçon d’autrui dans la liste');
-  ok(/introuvable/.test(T('revokeQuizShare', DUP, l1.id).err) && /introuvable/.test(T('revokeQuizShare', ADM, lf.id).err) && open(l1.token).ok && open(lf.token).ok, 'A4 personne ne coupe le lien d’un autre');
-  ok(T('revokeQuizShare', DUP, 'quiz_' + main).err && T('createQuizShare', ADM, 'deck', main).err && T('createQuizShare', ADM, 'quiz', '../x').err && T('createQuizShare', ADM, 'quiz', { a: 1 }).err, 'A4 identifiants et types mal formés refusés');
+  // ---------- A4 : identifiants et mots de passe ----------
+  ok(T('revokeQuizShare', ADM, 'quiz_' + main).err && T('createQuizShare', ADM, 'deck', main).err && T('createQuizShare', ADM, 'quiz', '../x').err && T('createQuizShare', ADM, 'quiz', { a: 1 }).err, 'A4 identifiants et types mal formés refusés');
   ok(/incorrect/.test(T('createQuizShare', { pseudo: ADM.pseudo, password: 'faux' }, 'quiz', main).err), 'A4 mauvais mot de passe refusé');
+  ok(/introuvable/.test(T('createQuizShare', ADM, 'quiz', famQuiz).err), 'A4 l’administrateur ne peut pas envoyer la leçon d’une famille');
+
+  // ---------- PILOTE : le verrou tient à l'exécution, quel que soit le contenu de la base ----------
+  // Lien falsifié mais cohérent : bonne empreinte, bonnes dates, réglage ouvert à la famille. Seul le pilote peut le refuser.
+  const jetonFaux = 'c0ffee'.repeat(5) + 'ab', idFaux = w.ctx.shareId_(jetonFaux);
+  const parentFam = JSON.parse(w.props['parent_' + fam]), lecon = w.run('adminData', DUP).quizzes.find(q => q.id === famQuiz);
+  const lienFaux = (plus = {}) => JSON.stringify({ kind: 'quiz', quizId: famQuiz, quizAjoute: lecon.ajoute, fam, famAjoute: parentFam.ajoute, created: w.now(), expires: w.now() + DAY, ...plus });
+  const reglageOuvert = JSON.stringify({ on: true, familles: [fam] });
+  const qFam = lecon.questions[0];
+  const etrangerRefuse = () => T('createQuizShare', DUP, 'quiz', famQuiz).err === "L'envoi par SMS n'est pas disponible." && T('createQuizShare', DUP, 'builtin', 'byzance').err
+    && JSON.stringify(w.run('listQuizShares', DUP)) === '{"enabled":false,"links":[]}' && open(jetonFaux).err === GONE && check(jetonFaux, qFam.id, qFam.options[0]).err === GONE;
+  w.props.share_access = reglageOuvert;
+  w.props['partage_' + idFaux] = lienFaux();
+  ok(etrangerRefuse(), 'PILOTE réglage injecté en base avec une autre famille + lien falsifié : créer, lister, ouvrir, répondre refusés');
+  ok(open(l1.token).ok && w.run('listQuizShares', ADM).links.map(l => l.id).join() === l1.id, 'PILOTE l’administrateur garde son lien et ne voit pas le lien falsifié');
+  const variantes = [{ fam: null }, { fam: undefined }, { fam: 0 }, { fam: [] }, { fam: [''] }, { fam: false }, { fam: '', famAjoute: 0 }, { fam: '', famAjoute: 0, quizId: main, quizAjoute: 1 }, { fam: '', famAjoute: 0, kind: 'builtin', quizId: 'poker-outs' }];
+  ok(variantes.every(v => { w.props['partage_' + idFaux] = lienFaux(v); return open(jetonFaux).err === GONE && check(jetonFaux, qFam.id, qFam.options[0]).err === GONE; }), 'PILOTE champ « famille » falsifié (absent, nul, tableau, administrateur) : refusé');
+  for (const mauvais of ['{"on":"true","familles":["' + fam + '"]}', '{"on":1}', '[]', 'null', '{', '"on"']) {
+    w.props.share_access = mauvais;
+    if (open(l1.token).err !== GONE || !etrangerRefuse()) ok(false, 'PILOTE réglage abîmé : ' + mauvais);
+  }
+  ok(T('createQuizShare', ADM, 'quiz', main).err, 'PILOTE réglage abîmé : tout est coupé, même pour l’administrateur');
+  w.props.share_access = reglageOuvert;
+  w.props['partage_' + idFaux] = lienFaux();
+  create(ADM, 'builtin', 'byzance');
+  ok(!shares().includes('partage_' + idFaux) && open(l1.token).ok && shares().length === 2, 'PILOTE la création suivante supprime le lien étranger, pas les autres');
+
+  // Restauration d'un fichier altéré : réglage ouvert à la famille, lien falsifié et vrai lien de l'administrateur
+  w.props['partage_' + idFaux] = lienFaux();
+  const sain = w.run('backupData', ADM);
+  ok(!Object.keys(sain.proprietes).some(k => k === 'share_access' || k.startsWith('partage_')), 'PILOTE sauvegarde : ni réglage, ni lien');
+  const attendu = { ...w.props }; delete attendu.share_access; for (const k of shares()) delete attendu[k];
+  const altere = { ...sain, proprietes: { ...sain.proprietes, share_access: reglageOuvert, ['partage_' + idFaux]: lienFaux(), ['partage_' + l1.id]: w.props['partage_' + l1.id] } };
+  w.core.importData({ cred: ADM, data: altere });
+  ok(JSON.stringify(Object.entries({ ...w.props }).sort()) === JSON.stringify(Object.entries(attendu).sort()), 'PILOTE restauration : toutes les autres données sont identiques, rien d’autre ne manque');
+  ok(!w.props.share_access && !shares().length && w.run('getShareSettings', ADM).on === false && T('createQuizShare', ADM, 'quiz', main).err, 'PILOTE restauration : envoi coupé, aucun lien');
+  ok(etrangerRefuse() && open(l1.token).err === GONE, 'PILOTE restauration : lien falsifié et ancien lien refusés');
+  w.props['partage_' + l1.id] = altere.proprietes['partage_' + l1.id];   // lien resté en base par un autre chemin, fonction coupée
+  w.run('setShareAccess', ADM, true, []);
+  ok(!shares().length && open(l1.token).err === GONE && etrangerRefuse(), 'PILOTE réactivation après restauration : aucun ancien lien ne revit, la famille reste refusée');
+  // même fichier à la première installation d'une base vide
+  const neuf = makeWorldCf({}, { env: { INSTALL_CODE: 'code-fictif' }, now: w.now() });
+  neuf.core.install({ code: 'code-fictif', data: altere, pseudo: 'Papa', password: 'mot-de-passe-fictif' });
+  ok(!Object.keys(neuf.props).some(k => k === 'share_access' || k.startsWith('partage_')) && neuf.try('openQuizShare', l1.token).err === GONE && neuf.try('listQuizShares', DUP).ok.enabled === false && neuf.props['quiz_' + main], 'PILOTE installation avec ce fichier : leçons reprises, envoi coupé, aucun lien');
+  w.servir();
+  // aucune porte de sortie dans la version livrée
+  const livre = fs.readFileSync(CF + 'src/app.gen.js', 'utf8');
+  ok(livre.split('var SHARE_PILOT = true;').length === 2 && (livre.match(/SHARE_PILOT\s*=[^=]/g) || []).length === 1 && !/SHARE_PILOT/.test(fs.readFileSync(CF + 'src/core.js', 'utf8') + fs.readFileSync(CF + 'src/worker.js', 'utf8') + fs.readFileSync(CF + 'wrangler.toml', 'utf8')), 'PILOTE version construite : verrou actif, sans variable ni paramètre pour le lever');
+  const l2 = create(ADM, 'quiz', main);
 
   // ---------- contenus refusés ----------
   const court = w.run('saveQuiz', ADM, { titre: 'Trop court', questions: qcm(4) }).id;
@@ -112,7 +149,7 @@ const juste = question => 'Juste ' + /(\d+) \?$/.exec(question)[1];
   const lien = create(ADM, 'quiz', main);
   w.run('revokeQuizShare', ADM, lien.id);
   const lectures = [];
-  for (const t of ['f'.repeat(32), lien.token, 'court', '', null, 12, { a: 1 }, ['a'], l1.token.toUpperCase(), l1.token + ' ', l1.id, '__proto__']) lectures.push(open(t).err, check(t, q1.id, 'Juste 1').err);
+  for (const t of ['f'.repeat(32), lien.token, 'court', '', null, 12, { a: 1 }, ['a'], l2.token.toUpperCase(), l2.token + ' ', l2.id, '__proto__']) lectures.push(open(t).err, check(t, q1.id, 'Juste 1').err);
   ok(lectures.every(e => e === GONE), 'A5 jeton faux, mal formé, coupé, ou identifiant à la place du jeton : même message');
   ok(w.run('revokeQuizShare', ADM, lien.id) === true, 'couper deux fois ne gêne pas');
   const court7 = create(ADM, 'quiz', main);
@@ -134,26 +171,8 @@ const juste = question => 'Juste ' + /(\d+) \?$/.exec(question)[1];
   delete w.props['partage_' + lt.id];
   const lb = create(ADM, 'builtin', 'byzance');
   ok(open(lb.token).ok.questions.length === 10, 'leçon fournie envoyée');
-  w.run('setShare', ADM, 'builtin', 'byzance', [fam]);
-  const lfb = create(DUP, 'builtin', 'byzance'), gardeF = w.props['partage_' + lfb.id];
-  ok(open(lfb.token).ok, 'A7 leçon fournie visible par la famille : lien ouvert');
 
-  // ---------- A7 : droits retirés ----------
-  w.run('setShare', ADM, 'builtin', 'byzance', []);
-  ok(open(lfb.token).err === GONE && open(lb.token).ok, 'A7 leçon fournie retirée à la famille : son lien refusé, pas celui de l’administrateur');
-  w.run('setShare', ADM, 'builtin', 'byzance', [fam]);
-  w.props.share_access = JSON.stringify({ on: true, familles: [] });
-  ok(open(lfb.token).err === GONE && check(lfb.token, 'x', 'y').err === GONE, 'A7 famille plus autorisée : refusé');
-  ouvrirFamille();
-  const lDup = create(DUP, 'builtin', 'byzance');
-  w.run('deleteFamily', ADM, fam);
-  ok(!shares().some(k => k === 'partage_' + lDup.id) && open(lDup.token).err === GONE, 'A6 famille supprimée : liens purgés');
-  w.advance(1000);
-  w.run('createFamily', w.props.INVITE_CODE, { ...DUP, famille: 'Autre famille fictive' });
-  w.run('setShare', ADM, 'builtin', 'byzance', [fam]);
-  w.props['partage_' + lfb.id] = gardeF;
-  ok(w.run('adminData', ADM).parents[0].id === fam && open(lfb.token).err === GONE, 'A6 famille recréée sous le même identifiant : ancien lien refusé');
-  delete w.props['partage_' + lfb.id];
+  // ---------- A7 : fonction coupée ----------
   w.run('setShareAccess', ADM, false, []);
   ok(open(lb.token).err === GONE && check(lb.token, 'x', 'y').err === GONE && !shares().length, 'A7 fonction coupée : tous les liens refusés aussitôt et supprimés');
   w.run('setShareAccess', ADM, true, []);
@@ -183,18 +202,70 @@ const juste = question => 'Juste ' + /(\d+) \?$/.exec(question)[1];
   ok(faits.slice(0, 5).every(r => r.ok) && /Trop de demandes/.test(faits[5].err), 'A9 5 créations par minute');
   w.advance(MIN); let dernier; for (let k = 0; k < 5; k++) dernier = T('createQuizShare', ADM, 'quiz', main);
   ok(/10 liens actifs/.test(dernier.err) && w.run('listQuizShares', ADM).links.length === 10, 'A9 10 liens actifs par famille');
-  for (let k = 0; k < 90; k++) w.props['partage_' + (k + 1).toString(16).padStart(32, 'e')] = JSON.stringify({ fam: 'x', kind: 'quiz', quizId: 'x', expires: w.now() + DAY });
-  w.advance(MIN); w.run('revokeQuizShare', ADM, l9.id); w.run('createQuizShare', ADM, 'quiz', main); w.run('revokeQuizShare', ADM, w.run('listQuizShares', ADM).links[0].id);
-  w.props['partage_' + 'd'.repeat(32)] = w.props['partage_' + '1'.padStart(32, 'e')];
-  ok(/Trop de liens actifs/.test(T('createQuizShare', ADM, 'quiz', main).err), 'A9 100 liens actifs au total');
+  w.advance(MIN); w.run('revokeQuizShare', ADM, l9.id);
+  ok(T('createQuizShare', ADM, 'quiz', main).ok, 'A9 un lien coupé libère sa place');
+  w.run('revokeQuizShare', ADM, w.run('listQuizShares', ADM).links[0].id);
 
   // ---------- A15 : sauvegarde et import ----------
   const sauve = w.run('backupData', ADM), vivants = w.run('listQuizShares', ADM).links;
   ok(vivants.length === 9 && !Object.keys(sauve.proprietes).some(k => k.startsWith('partage_')) && 'quiz_' + main in sauve.proprietes, 'A15 export sans aucun lien');
   const l15 = shares()[0], v15 = w.props[l15];
-  w.core.importData({ cred: ADM, data: { ...sauve, proprietes: { ...sauve.proprietes, [l15]: v15 } } });
-  ok(!shares().length && w.run('adminData', ADM).quizzes.length > 0, 'A15 import : liens actifs coupés, aucun lien du fichier réactivé');
+  w.core.importData({ cred: ADM, data: { ...sauve, proprietes: { ...sauve.proprietes, share_access: '{"on":true,"familles":[]}', [l15]: v15 } } });
+  ok(!shares().length && !w.props.share_access && w.run('adminData', ADM).quizzes.length > 0, 'A15 import : liens actifs coupés, aucun lien du fichier réactivé');
   w.run('setShareAccess', ADM, true, []);
+
+  // ================= HORS PILOTE (harnais seulement) : règles entre familles, prêtes pour une ouverture ultérieure =================
+  await (async () => {
+    const v = makeWorldCf({ ADMIN_PASSWORD: 'secret' }, { horsPilote: true, now: w.now() });
+    v.run('adminData', ADM); v.run('setInviteCode', ADM, 'new');
+    const inscrire = () => { v.run('createFamily', v.props.INVITE_CODE, { ...DUP, famille: 'Famille fictive' }); return v.run('adminData', ADM).parents[0].id; };
+    const vf = inscrire(), T = (f, ...a) => v.try(f, ...a), open = t => T('openQuizShare', t), check = (...a) => T('checkQuizShareAnswer', ...a);
+    const shares = () => Object.keys(v.props).filter(k => k.startsWith('partage_'));
+    const create = (...a) => { v.advance(MIN); return v.run('createQuizShare', ...a); };
+    const aAdm = v.run('saveQuiz', ADM, { titre: 'Leçon admin', questions: qcm(5) }).id, aFam = v.run('saveQuiz', DUP, { titre: 'Leçon de la famille', questions: qcm(5) }).id;
+    const ouvrir = (f = [vf]) => v.run('setShareAccess', ADM, true, f);
+    ok(/Famille inconnue/.test(T('setShareAccess', ADM, true, ['inconnue']).err) && ouvrir().familles.join() === vf, 'hors pilote : seule une famille existante peut être ajoutée');
+    const la = create(ADM, 'quiz', aAdm), lf = create(DUP, 'quiz', aFam);
+    ok(open(lf.token).ok.titre === 'Leçon de la famille', 'A4 hors pilote : une famille autorisée envoie sa leçon');
+    v.run('setShare', ADM, 'quiz', aAdm, [vf]);
+    ok(/introuvable/.test(T('createQuizShare', DUP, 'quiz', aAdm).err), 'A4 hors pilote : leçon de l’administrateur, même partagée, refusée');
+    ok(/introuvable/.test(T('createQuizShare', DUP, 'builtin', 'byzance').err), 'A4 hors pilote : leçon fournie que la famille ne voit pas, refusée');
+    const listF = v.run('listQuizShares', DUP), listA = v.run('listQuizShares', ADM);
+    ok(listF.links.map(l => l.id).join() === lf.id && listA.links.map(l => l.id).join() === la.id, 'A4 hors pilote : chacun ne liste que ses liens');
+    ok(!JSON.stringify([listF, listA]).includes(la.token) && !('quiz:' + aAdm in listF.questions), 'A4 hors pilote : aucun jeton ni leçon d’autrui dans la liste');
+    ok(/introuvable/.test(T('revokeQuizShare', DUP, la.id).err) && /introuvable/.test(T('revokeQuizShare', ADM, lf.id).err) && open(la.token).ok && open(lf.token).ok, 'A4 hors pilote : personne ne coupe le lien d’un autre');
+    v.run('setShare', ADM, 'builtin', 'byzance', [vf]);
+    const lb = create(ADM, 'builtin', 'byzance'), lfb = create(DUP, 'builtin', 'byzance'), garde = v.props['partage_' + lfb.id];
+    ok(open(lfb.token).ok, 'A7 hors pilote : leçon fournie visible par la famille, lien ouvert');
+    v.run('setShare', ADM, 'builtin', 'byzance', []);
+    ok(open(lfb.token).err === GONE && open(lb.token).ok, 'A7 hors pilote : leçon retirée à la famille, son lien est refusé, pas celui de l’administrateur');
+    v.run('setShare', ADM, 'builtin', 'byzance', [vf]);
+    v.props.share_access = JSON.stringify({ on: true, familles: [] });
+    ok(open(lfb.token).err === GONE && check(lfb.token, 'x', 'y').err === GONE, 'A7 hors pilote : famille plus autorisée, refusée à la lecture');
+    v.props.share_access = JSON.stringify({ on: true, familles: [vf] });
+    ouvrir([]);
+    ok(open(la.token).ok && !shares().includes('partage_' + lfb.id) && !shares().includes('partage_' + lf.id), 'A7 hors pilote : retirer une famille supprime ses liens, pas les autres');
+    ouvrir();
+    ok(open(lfb.token).err === GONE && open(lf.token).err === GONE, 'A7 hors pilote : famille réautorisée, ses anciens liens ne revivent pas');
+    const lDup = create(DUP, 'builtin', 'byzance');
+    v.run('deleteFamily', ADM, vf);
+    ok(!shares().includes('partage_' + lDup.id) && open(lDup.token).err === GONE, 'A6 hors pilote : famille supprimée, liens purgés');
+    v.advance(1000);
+    const vf2 = inscrire();
+    v.run('setShare', ADM, 'builtin', 'byzance', [vf]);
+    v.props['partage_' + lfb.id] = garde;
+    ok(vf2 === vf && open(lfb.token).err === GONE, 'A6 hors pilote : famille recréée sous le même identifiant, ancien lien refusé');
+    v.props.share_access = JSON.stringify({ on: true, familles: [vf, 'x'] });
+    for (let k = 0; shares().length < 100; k++) v.props['partage_' + (k + 1).toString(16).padStart(32, 'e')] = JSON.stringify({ fam: 'x', kind: 'quiz', quizId: 'x', expires: v.now() + DAY });
+    v.advance(MIN);
+    ok(/Trop de liens actifs/.test(T('createQuizShare', ADM, 'quiz', aAdm).err), 'A9 hors pilote : 100 liens actifs au total');
+    // la même base, relue par la version livrée : le pilote reprend la main
+    const livree = v.relireLivre().app, lit = f => { try { return { ok: f() }; } catch (e) { return { err: e.message }; } };
+    v.props['partage_' + lDup.id] = JSON.stringify({ ...JSON.parse(garde), famAjoute: JSON.parse(v.props['parent_' + vf]).ajoute, expires: v.now() + DAY });
+    ok(open(lDup.token).ok && lit(() => v.relireLivre().app.openQuizShare(lDup.token)).err === GONE && livree.listQuizShares(DUP).enabled === false && lit(() => livree.createQuizShare(DUP, 'quiz', aFam)).err
+      && lit(() => livree.openQuizShare(la.token)).ok.titre === 'Leçon admin', 'PILOTE même base, lien valable hors pilote : refusé par la version livrée ; lien de l’administrateur intact');
+    w.servir();
+  })();
 
   // ================= NAVIGATEUR =================
   const browser = await chromium.launch();

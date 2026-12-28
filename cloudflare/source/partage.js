@@ -2,11 +2,14 @@
 // Coupé par défaut : sans réglage « share_access », rien n'est visible et toutes les ouvertures sont refusées.
 //   partage_<id>  : { kind, quizId, quizAjoute, fam, famAjoute, created, expires } ; id = empreinte du jeton
 //   share_access  : { on, familles }
+// Ni l'un ni l'autre n'entre dans la sauvegarde ou l'import : après une restauration, la fonction est coupée et sans aucun lien.
 // Le jeton n'est jamais enregistré. Aucune réponse, aucun score, aucune progression n'est écrit : seuls des compteurs
 // de fréquence, éphémères (table cache), sont tenus par lien et par famille.
 var SHARE_PREFIX = 'partage_';
 var SHARE_ACCESS_KEY = 'share_access';
-var SHARE_PILOT = true;             // pilote : famille de l'administrateur principal seulement (décision du 28/12/2026)
+// Pilote (décision du 28/12/2026) : famille de l'administrateur principal seulement. Appliqué par shareAllowed_ à chaque création,
+// liste, ouverture et réponse : une liste de familles enregistrée, importée ou altérée n'a aucun effet.
+var SHARE_PILOT = true;
 var SHARE_DAYS = 7;
 var SHARE_MIN_QUESTIONS = 5;
 var SHARE_MAX_FAMILY = 10;
@@ -21,8 +24,8 @@ var SHARE_CHANGED = 'Cette question a changé. Recommence le quiz.';
 // ---------- fonctions publiques : les sept seules (toute autre fonction de ce fichier finit par _) ----------
 
 function createQuizShare(cred, kind, quizId) {
-  var me = checkAdmin_(cred);
-  if (!shareAllowed_(shareConfig_(), me.fam)) throw new Error("L'envoi par SMS n'est pas disponible.");
+  var me = checkAdmin_(cred), config = shareConfig_();
+  if (!shareAllowed_(config, me.fam)) throw new Error("L'envoi par SMS n'est pas disponible.");
   var target = { kind: kind, quizId: quizId, fam: me.fam };
   var quiz = shareLesson_(target);
   if (!quiz) throw new Error('Leçon introuvable.');
@@ -30,7 +33,7 @@ function createQuizShare(cred, kind, quizId) {
     throw new Error('Il faut au moins ' + SHARE_MIN_QUESTIONS + ' questions à choix, sans image.');
   shareLimit_('partage-creation|' + me.fam, SHARE_CREATE_PER_MIN);
   var now = Date.now();
-  purgeShares_(function (link) { return link.expires <= now; });
+  purgeShares_(function (link) { return !(link.expires > now) || !shareAllowed_(config, link.fam); });
   var links = list_(SHARE_PREFIX);
   if (links.filter(function (l) { return l.fam === me.fam; }).length >= SHARE_MAX_FAMILY)
     throw new Error('Tu as déjà ' + SHARE_MAX_FAMILY + ' liens actifs. Coupes-en un pour en créer un autre.');
@@ -102,15 +105,17 @@ function checkQuizShareAnswer(token, qid, reponse) {
 function getShareSettings(cred) { ownerOnly_(cred); return shareConfig_(); }
 
 // Couper la fonction (ou retirer une famille) supprime aussitôt les liens concernés : ils ne revivent pas à la réactivation.
+// Activer une fonction qui était coupée repart aussi de zéro : un lien resté en base par un autre chemin est supprimé.
 function setShareAccess(cred, on, familles) {
   ownerOnly_(cred);
   var known = parents_().map(function (p) { return p.id; });
   if (typeof on !== 'boolean' || !Array.isArray(familles) || familles.length > MAX_FAMILIES) throw new Error("Réglage de l'envoi par SMS invalide.");
   if (SHARE_PILOT && familles.length) throw new Error("Pilote : l'envoi par SMS est réservé à la famille de l'administrateur.");
   if (familles.some(function (f) { return known.indexOf(f) < 0; })) throw new Error('Famille inconnue.');
+  var wasOn = shareConfig_().on;
   var config = { on: on, familles: Array.from(new Set(familles)) };
   PropertiesService.getScriptProperties().setProperty(SHARE_ACCESS_KEY, JSON.stringify(config));
-  purgeShares_(function (link) { return !shareAllowed_(config, link.fam); });
+  purgeShares_(function (link) { return !wasOn || !shareAllowed_(config, link.fam); });
   return config;
 }
 
@@ -120,7 +125,8 @@ function shareConfig_() {
   var c = parseJson_(PropertiesService.getScriptProperties().getProperty(SHARE_ACCESS_KEY)) || {};
   return { on: c.on === true, familles: Array.isArray(c.familles) ? c.familles.filter(function (f) { return typeof f === 'string' && f; }) : [] };
 }
-function shareAllowed_(config, fam) { return config.on && (fam === '' || config.familles.indexOf(fam) >= 0); }
+// Seul contrôle d'accès par famille ('' = administrateur principal). Pendant le pilote, la liste enregistrée est ignorée.
+function shareAllowed_(config, fam) { return config.on && (fam === '' || (!SHARE_PILOT && config.familles.indexOf(fam) >= 0)); }
 function shareId_(token) { return hashPin_('partage', token).slice(0, 32); }
 
 // Date de création de la famille : '' = administrateur principal (0). null = famille supprimée.
