@@ -2,6 +2,20 @@
 
 Passation entre Claude Code et Codex. [CLAUDE.md](../CLAUDE.md) décrit le dépôt, les accès et les commandes. [LOGIQUE-APP.md](LOGIQUE-APP.md) décrit les règles métier. [PARCOURS-V3.md](PARCOURS-V3.md) résume la révision espacée. [MIGRATION-CLOUDFLARE.md](MIGRATION-CLOUDFLARE.md) conserve l’historique du transfert.
 
+## En cours le 28 décembre 2026 : envoi d’un quiz par SMS (pilote)
+
+| Élément | État |
+|---|---|
+| Branche | `claude/jolly-fermat-7vul9r`, depuis main dbdec03. Ni fusionnée, ni publiée |
+| Demande | Partage par SMS sans compte, selon la maquette et le cahier des charges validés par Gaby le 28 décembre. Pilote : famille de Gaby seule |
+| État à la livraison | Coupé (`share_access` absent), aucune migration. Verrou `SHARE_PILOT` côté serveur |
+| Tests | 49-partage-sms : 135 contrôles, 0 échec. Suite complète : 45/46 suites vertes, 1 384 contrôles ; 33-partage-familles garde les 7 mêmes échecs que main. 26-admin-familles s’est arrêtée une fois sans résultat pendant l’exécution en parallèle, puis trois passages complets réussis |
+| Vrai moteur Workers en local | Installation, activation, envoi, trois destinataires, réseau coupé, coupure du lien : conformes, données fictives |
+| Non vérifié | iPhone et Android physiques (T1 à T6 du cahier), lecteurs d’écran, consommation du quota Cloudflare |
+
+**Prochaine action** : recette indépendante de la PR par Fify, essais T1 à T6 sur de vrais téléphones, puis décision de fusion et de publication.
+En cas de retour à une version antérieure, exporter seulement après avoir désactivé l’envoi : une version ancienne n’écarte pas les clés `partage_*` de la sauvegarde.
+
 ## État vérifié le 18 décembre 2026 (Fil)
 
 | Élément | État |

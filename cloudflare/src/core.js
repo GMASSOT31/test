@@ -254,6 +254,7 @@ export function createCore({ sql, env = {}, DateImpl = RealDate, testTimeZone = 
     for (const [k, v] of Object.entries(data.proprietes)) {
       if (typeof v !== 'string') throw new Error('Fichier abîmé : valeur invalide pour « ' + k + ' ».');
       if (k === 'ADMIN_PASSWORD' || k === 'ADMIN_PASS_HASH') continue;   // jamais repris d'un fichier
+      if (k.startsWith('partage_')) continue;   // liens SMS : un import les coupe tous, aucun n'est réactivé
       out[k] = v;
     }
     return out;

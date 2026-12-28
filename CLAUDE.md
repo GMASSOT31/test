@@ -75,7 +75,7 @@ src/app.gen.js = source/Contenu.gs + source/Code.gs emballés SANS modification 
 morcelées `~0, ~1…`), `override_<id>` (leçon intégrée modifiée ; originaux dans `Contenu.gs`), `builtin_assign`, `shares`
 (partage aux familles), `guest_<id>` (id `invite-<32 hex>` ; pseudo, copie du quiz, expiration, empreintes du lien élève et du lien parent à usage unique),
 `srs_<élève ou invité>__<quiz>` (révision espacée), `INVITE_CODE`, `ADMIN_PSEUDO`, `ADMIN_PASS_HASH`,
-`schema_version`. Table `cache` : compteurs anti-force-brute (`echecs|…`, `admin-echecs|…`).
+`schema_version`, `partage_<id>` (lien SMS, sans le jeton), `share_access` (absent = coupé). Table `cache` : compteurs anti-force-brute (`echecs|…`, `admin-echecs|…`) et de fréquence (`partage-*|…`).
 Table `media` (`id`, `type`, `data` base64, `size`, `created`) : images des questions, **hors des propriétés** (jauge de 500 Ko
 inchangée). Une question n'en garde que la référence : `image` / `imageReponse` = `{ src: '/media/<32 hex>', alt? }`,
 `imageSuggeree` = `{ moment: 'question'|'reponse', description }` (rappel dans l'éditeur seulement).
@@ -108,6 +108,7 @@ Fonctions client dans `cloudflare/source/Index.html` (élève) et `cloudflare/so
 | Installer l'appli (PWA) | `static/installation.js`, `static/sw.js`, manifestes | — | localStorage `quizy-installation` | — | 36 |
 | Images des questions | Éditeur : bloc « 🖼️ Images » de chaque question (`imageSlot`, `prepareImage` : JPEG ≤ 1600 px) ; IA : champ « illustration » (figure SVG → image, sinon suggestion, `resolveIllustrations`) ; élève : `questionImage()` (énoncé, correction, carte, agrandissement) | `POST /media/upload`, `GET /media/<id>` (`src/core.js`) ; `validateImage_` (`Code.gs`) ; export `backupData` + `medias`, import | table `media`, `quiz_*` | envoi : `checkAdmin_` ; lecture : identifiant aléatoire non devinable, CSP `sandbox` ; SVG sans script, lien ni ressource extérieure ; 1,2 Mo par image, 400 Mo au total ; **nettoyage automatique** dès qu'un envoi atteint 90 % : inutilisées les plus anciennes, puis utilisées les plus anciennes, jusqu'à 80 % (`makeRoom`, images de moins de 24 h non enregistrées en dernier) | 39, 46 |
 | Fil (module interne « Découvrir ») | `Index.html` onglet « ✨ Fil » (`renderDecouvrir`, `static/decouvrir.js`) ; parents : menu 👤 → ✨ Fil (`admin.html`, `#fil-panel`) | `getDiscoverFeed`, `discoverStatus`, `setDiscoverAccess`, `getDiscoverSettings` ; vidéo `GET /decouvrir/<fichier>?j=<jeton>` (`src/core.js`) | `discover_access`, cache `decouvrir-jeton|` ; fichiers `cloudflare/decouvrir/` (hors `public/`) | `ownerOnly_` pour le réglage ; élève de la famille de l’administrateur principal, coché, fil activé ; jamais les invitations | 48 |
+| Envoi d’un quiz par SMS, sans compte | Leçons → « 📩 Envoyer par SMS » (`shareZone`, `openShareSheet` dans `admin.html`) ; menu 👤 → 📩 Envoi par SMS ; destinataire : `/q#<jeton>` (`static/q.html`, `partage.js`, `partage.css`) | `createQuizShare`, `listQuizShares`, `revokeQuizShare`, `openQuizShare`, `checkQuizShareAnswer`, `getShareSettings`, `setShareAccess` (`source/partage.js`) | `partage_<id>`, `share_access`, cache `partage-*\|` | envoi : `checkAdmin_` + famille autorisée ; réglage : `ownerOnly_` ; destinataire : jeton revérifié à chaque appel | 49 |
 | Quiz intégré illustré « Poker ALL IN » | `Index.html` `questionContent()` : questions `a1100001`…`a1100020` du quiz `poker-all-in` → image `static/poker-all-in-01…20.png` | données dans `source/Contenu.gs` (`BUILTIN_QUIZZES`) | `builtin_assign` | comme les autres leçons intégrées | 37 |
 
 ⚠️ **Import** (`/setup/import`) **remplace toutes les données** (et les images si le fichier en contient) : jamais en production sans accord explicite.
@@ -148,7 +149,7 @@ l’accès dans son navigateur. Le dossier de configuration reste en dehors du d
 ```bash
 cd cloudflare && npm ci                 # dépendances (wrangler 4, mermaid pour la suite 34)
 node build.cjs                          # construction seule → public/ + src/*.gen.js
-cd .. && node tests/run-all.cjs         # toutes les suites (cible cloudflare) — 43 suites, 1 163 contrôles, 0 échec sur 00e051e
+cd .. && node tests/run-all.cjs         # toutes les suites (cible cloudflare) — 46 suites, 1 384 contrôles ; la suite 33 garde 7 échecs déjà présents sur main
 QUIZY_TARGET=cloudflare node tests/36-installation.js   # une suite
 cd cloudflare && npx wrangler dev       # site local (base locale vide → /installer ; mettre INSTALL_CODE dans .dev.vars)
 npx wrangler deploy                     # ⚠️ MISE EN LIGNE immédiate, données réelles (construit avant d'envoyer)
@@ -214,3 +215,10 @@ Les PR #80 et #81 sont intégrées ensemble. Le build ajoute les modules de cont
 La route /bienvenue est distincte de l'accueil élève. Pour vérifier sans mesurer une visite, utiliser les paramètres ?v=1, ?v=2 et ?v=3. Les réponses statiques 200 indiquent la version servie par Cloudflare dans X-Quizy-Version via le binding QUIZY_VERSION. La publication passe exclusivement par publication-quizy après validation.
 
 **Repli** — Ne pas réactiver directement le Worker du 18 décembre sur une base contenant de nouveaux quiz. Il pourrait inclure les questions réservées dans getStudentData. La branche codex/repli-quizy-protege, commit fae3eca, reprend cette version en masquant les préparations aux élèves et invités et en bloquant leur réécriture par l'éditeur classique. La compiler dans un deuxième répertoire, puis lancer depuis la version combinée `node cloudflare/recette/repli.cjs /chemin/absolu/du/repli/cloudflare`. En cas de besoin et avec validation, préparer un correctif depuis main reprenant les sources applicatives de ce repli, tester, fusionner et avancer publication-quizy normalement. Conserver les données, sans réimport ni migration inverse. Les nouvelles admissions sont indisponibles pendant ce repli et les codes continuent d'expirer.
+
+## 15. Envoi d’un quiz par SMS, sans compte (pilote)
+Coupé par défaut (`share_access` absent). Seul l’administrateur principal l’active : Espace parents → menu 👤 → 📩 Envoi par SMS. Pendant le pilote, `SHARE_PILOT` (`source/partage.js`) réserve l’envoi à sa famille : `setShareAccess` refuse toute autre famille. Ne pas lever ce verrou sans accord explicite de l’utilisateur.
+- QUIZy n’envoie aucun SMS : il ouvre Messages avec un texte prérempli. Écrire « Le lien est prêt », jamais « SMS envoyé ».
+- Seules les questions à choix sans image (énoncé ni correction) partent, 5 au minimum. `openQuizShare` construit sa réponse par liste blanche : ne jamais y copier une question entière. La correction vient de `checkQuizShareAnswer`, une réponse à la fois.
+- Ni réponse, ni score, ni progression côté serveur ; le jeton n’est enregistré ni journalisé nulle part. Tout est revérifié à chaque appel ; désactiver supprime tous les liens.
+- Les liens sont exclus de la sauvegarde ; un import les coupe tous. Règles : `docs/LOGIQUE-APP.md` (section Envoi par SMS). Test : `QUIZY_TARGET=cloudflare node tests/49-partage-sms.js` ; ajouter `QUIZY_CAPTURES=<dossier>` pour enregistrer des captures.

@@ -734,6 +734,7 @@ function deleteQuiz(cred, id) {
   }
   remove_(QUIZ_PREFIX, id);
   deleteProgress_('all', id);
+  purgeShares_(function (link) { return link.kind === 'quiz' && link.quizId === id; });
   if (sh['q:' + id]) { delete sh['q:' + id]; saveShares_(sh); }
   return true;
 }
@@ -1039,6 +1040,7 @@ function deleteFamily(cred, parentId) {
     if (!sh[k].length) delete sh[k];
   });
   saveShares_(sh);
+  purgeShares_(function (link) { return link.fam === p.id; });
   store.deleteProperty(PARENT_PREFIX + p.id);
   return true;
 }
@@ -1267,6 +1269,7 @@ function backupData(cred) {
   var props = PropertiesService.getScriptProperties().getProperties();
   delete props.ADMIN_PASSWORD;
   delete props[OWNER_HASH_KEY];
+  Object.keys(props).forEach(function (k) { if (k.indexOf(SHARE_PREFIX) === 0) delete props[k]; });   // liens SMS : jamais sauvegardés
   return { date: Date.now(), schema: 3, proprietes: props };
 }
 

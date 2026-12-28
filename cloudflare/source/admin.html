@@ -405,6 +405,27 @@
         .menu-item:hover, .menu-item:focus-visible { background: #f4f6ff; outline: none; }
         .menu-who { padding: 6px 12px 8px; font-size: .8rem; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); margin-bottom: 4px; white-space: nowrap; }
         .pw-panel { margin-bottom: 20px; }
+        /* envoi d'un quiz par SMS : bouton sur chaque leçon, liens actifs, feuille d'envoi */
+        .partage-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+        .partage-acts .btn, .partage-lien .btn { min-height: 44px; }
+        .partage-raison, .partage-msg { display: block; margin: 6px 0 0; font-size: .85rem; font-weight: 600; color: var(--muted); }
+        .partage-msg:empty { display: none; }
+        .partage-msg.ok { color: #07603b; font-weight: 800; }
+        .partage-lien { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; padding: 4px 6px 4px 14px; border-radius: 14px; background: var(--bg); font-size: .92rem; font-weight: 700; }
+        .partage-lien.confirme { display: block; padding: 12px 14px; }
+        .partage-linkish { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 4px; border: 0; background: none; color: var(--blue); font: inherit; font-weight: 800; text-decoration: underline; cursor: pointer; }
+        .partage-linkish:focus-visible { outline: 3px solid var(--navy); outline-offset: 2px; }
+        .partage-feuille { width: 100%; max-width: 480px; max-height: 100%; margin: auto auto 0; padding: 20px 18px 22px; border: 0; border-radius: 24px 24px 0 0; background: #fff; color: var(--ink); text-align: center; overflow: auto; }
+        .partage-feuille::backdrop { background: rgba(16,43,82,.5); }
+        .partage-feuille h3 { margin: 0; font-size: 1.35rem; font-weight: 900; color: var(--navy); overflow-wrap: anywhere; }
+        .partage-emo { display: block; font-size: 3rem; line-height: 1.2; }
+        .partage-faits { margin: 4px 0 14px; color: var(--muted); font-weight: 700; }
+        .partage-bulle { max-width: 86%; margin: 0 0 0 auto; padding: 10px 14px; border-radius: 18px; background: #1b6ee0; color: #fff; text-align: left; overflow-wrap: anywhere; font-size: .97rem; }
+        .partage-avis { margin: 14px 0; padding: 10px 14px; border-left: 4px solid var(--gold); border-radius: 12px; background: #fff6dc; text-align: left; font-size: .95rem; }
+        .partage-feuille .btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 58px; font-size: 1.2rem; text-decoration: none; }
+        .partage-deux { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 18px; margin-top: 6px; }
+        .partage-etat { min-height: 24px; margin: 8px 0 0; font-weight: 800; color: #07603b; }
+        @media (min-width: 701px) { .partage-feuille { margin: auto; border-radius: 24px; } }
         .fil-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
         .fil-lbl { font-weight: 800; color: var(--navy); }
         .fil-switch { flex: none; position: relative; width: 58px; height: 44px; border: 0; background: none; padding: 0; cursor: pointer; }
@@ -610,6 +631,7 @@
                 <div class="menu-who" id="acct-who"></div>
                 <button class="menu-item admin-only" id="menu-parents" type="button" hidden>👪 Familles invitées</button>
                 <button class="menu-item admin-only" id="menu-fil" type="button" hidden>✨ Fil</button>
+                <button class="menu-item admin-only" id="menu-partage" type="button" hidden>📩 Envoi par SMS</button>
                 <button class="menu-item admin-only" id="menu-export" type="button" hidden>💾 Exporter toutes les données</button>
                 <button class="menu-item" id="change-pw" type="button">🔑 Changer le mot de passe</button>
                 <button class="menu-item admin-only" id="menu-ux" type="button" hidden>🧭 Parcours UX</button>
@@ -709,6 +731,18 @@
                 <div id="fil-kids-list"></div>
             </fieldset>
             <div class="status" id="fil-status" role="status"></div>
+        </section>
+        <!-- Envoi d'un quiz par SMS : administrateur principal seulement, coupé par défaut -->
+        <section class="pw-panel fil-panel" id="partage-panel" hidden>
+            <button class="back-link" type="button" id="partage-close">✕ Fermer</button>
+            <h2>📩 Envoi par SMS</h2>
+            <p class="hint">Un bouton « Envoyer par SMS » apparaît sur tes leçons. Le destinataire répond sans compte, et QUIZy n'enregistre ni ses réponses ni son score. Pilote : réservé à ta famille.</p>
+            <div class="fil-row">
+                <span class="fil-lbl" id="partage-switch-lbl">Activer l'envoi par SMS</span>
+                <button type="button" class="fil-switch" id="partage-switch" role="switch" aria-checked="false" aria-labelledby="partage-switch-lbl"><span aria-hidden="true"></span></button>
+            </div>
+            <p class="hint">Désactiver coupe aussitôt et définitivement tous les liens déjà envoyés.</p>
+            <div class="status" id="partage-status" role="status"></div>
         </section>
         <!-- Parcours UX (administrateur principal) : diagrammes Mermaid du parcours de l'enfant et du parent -->
         <section class="pw-panel ux-panel" id="ux-panel" hidden>
@@ -815,6 +849,7 @@
                     <span>Créer une discipline</span>
                 </button>
             </div>
+            <dialog class="partage-feuille" id="partage-feuille" aria-labelledby="partage-titre"></dialog>
             <div class="status" id="quizlist-status" role="status"></div>
             <p class="lesson-announcement" id="enquete-status" role="status"></p>
             <section class="lesson-tool" id="enquete-maker" aria-label="Nouvelle enquête QUIZy" hidden></section>
@@ -1183,6 +1218,7 @@
             DATA = await server("adminData", pw());
             lastLoad = Date.now();
             renderAll();
+            loadShares();
         }
         // Une fois connecté, la barre du mot de passe se range dans la barre latérale, sous les onglets.
         function dockLock() {
@@ -1213,6 +1249,8 @@
             $("discipline-form").reset();
             activeQuizzes = null;
             $("enquete-status").textContent = "";
+            SHARE = NO_SHARE; shareCut = null; shareMsg = null;
+            showSharePanel(false);
             DATA = { moi: { owner: false, pseudo: "" }, students: [], quizzes: [], decks: [], builtins: [], progress: {}, now: Date.now() };
             renderAll();
             $("admin-area").hidden = true;
@@ -1251,6 +1289,8 @@
             $("menu-parents").hidden = !owner;
             $("menu-export").hidden = !owner;
             $("menu-fil").hidden = !owner;
+            $("menu-partage").hidden = !owner;
+            if (!owner) showSharePanel(false);
             if (!owner) showFilPanel(false); else if (!$("fil-panel").hidden && DATA.decouvrir) renderFil();
             $("menu-ux").hidden = !owner;
             $("admin-color-key").hidden = !owner;
@@ -2438,6 +2478,8 @@
                     if (now) openBuiltins.add(key); else openBuiltins.delete(key);
                 } }, open ? "▲ Fermer" : "⚙️ Gérer");
             const names = pour.map(studentName).filter(Boolean);
+            // envoi par SMS : seulement mes leçons et les leçons fournies que je vois (jamais celle d'une autre famille)
+            const sms = SHARE.enabled && kind !== "deck" && !opts.partagee && !opts.famille;
             return h("div", { class: "builtin", "data-id": it.id },
                 h("div", { class: "builtin-head" },
                     h("div", { class: "builtin-name" },
@@ -2445,9 +2487,162 @@
                         opts.famille ? h("span", { class: "builtin-auteur" }, "👪 Créée par la famille " + it.famille) : null,
                         h("span", { class: "builtin-pour" + (names.length ? "" : " none") }, h("span", { class: "matiere" }, (it.matiere || "Divers") + " · "), names.length ? "👥 " + names.join(", ") : "Donnée à personne"),
                         owner && (it.familles || []).length ? h("span", { class: "builtin-pour" }, "👪 Partagée : " + it.familles.map(f => ((DATA.parents || []).find(p => p.id === f) || {}).famille || f).join(", ")) : null),
-                    toggle),
+                    sms ? null : toggle),
+                sms ? shareZone(it, kind, toggle) : null,
                 details);
         }
+
+        // ================= ENVOYER UN QUIZ PAR SMS (serveur : source/partage.js) =================
+        // Le lien secret n'est connu que de cette feuille : ni l'appareil ni le serveur ne le gardent, il ne peut pas être réaffiché.
+        const NO_SHARE = { enabled: false, links: [], questions: {} };
+        const SHARE_TEXT = "Un petit quiz pour toi, sans inscription : ";
+        let SHARE = NO_SHARE;
+        let shareCut = null;    // id du lien dont la coupure attend une confirmation
+        let shareMsg = null;    // { key, text, ok } : message sous une leçon
+        const shareDay = ts => new Date(ts).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+        const shareKey = (kind, id) => kind + ":" + id;
+
+        function renderShares() { renderQuizList(); renderBuiltins(); }
+        // Lu après les leçons, sans les retarder ; en cas d'échec, les boutons d'envoi n'apparaissent pas
+        async function loadShares() {
+            const data = DATA;
+            let next = NO_SHARE;
+            try { next = Object.assign({ questions: {} }, await server("listQuizShares", pw())); } catch (e) { /* fonction absente ou réseau coupé */ }
+            if (data !== DATA || JSON.stringify(next) === JSON.stringify(SHARE)) return;
+            SHARE = next;
+            renderShares();
+        }
+        function shareFocus(id) { const el = document.getElementById(id); if (el) el.focus({ preventScroll: true }); }
+
+        function shareZone(it, kind, toggle) {
+            const key = shareKey(kind, it.id), n = SHARE.questions[key] || 0, possible = n >= 5;
+            const why = possible ? null : it.notions ? "Les préparations de contrôle ne peuvent pas encore être envoyées par SMS."
+                : "Envoi impossible : il faut au moins 5 questions à choix sans image (ici " + n + ").";
+            const send = h("button", Object.assign({ class: "btn small partage-envoyer", type: "button", id: "sms-" + key,
+                onclick: () => openShareSheet(it, kind, n) }, why ? { disabled: "", "aria-describedby": "sms-raison-" + key } : {}), "📩 Envoyer par SMS");
+            const links = SHARE.links.filter(l => l.kind === kind && l.quizId === it.id).map(l => shareCut === l.id
+                ? h("div", { class: "partage-lien confirme" }, h("span", {}, "Couper ce lien ? Il ne marchera plus pour personne."),
+                    h("div", { class: "partage-acts" },
+                        h("button", { class: "btn danger", type: "button", id: "sms-oui-" + l.id, onclick: () => cutShare(l, key) }, "Couper"),
+                        h("button", { class: "btn secondary small", type: "button", onclick: () => { shareCut = null; renderShares(); shareFocus("sms-couper-" + l.id); } }, "Garder")))
+                : h("div", { class: "partage-lien" }, h("span", {}, "🔗 Lien valable jusqu'au " + shareDay(l.expires)),
+                    h("button", { class: "partage-linkish", type: "button", id: "sms-couper-" + l.id, "aria-label": "Couper le lien valable jusqu'au " + shareDay(l.expires),
+                        onclick: () => { shareCut = l.id; shareMsg = null; renderShares(); shareFocus("sms-oui-" + l.id); } }, "Couper")));
+            const msg = shareMsg && shareMsg.key === key ? shareMsg : null;
+            return h("div", { class: "partage-zone" }, h("div", { class: "partage-acts" }, send, toggle),
+                why ? h("small", { class: "partage-raison", id: "sms-raison-" + key }, why) : null, links,
+                h("p", { class: "partage-msg " + (msg ? (msg.ok ? "ok" : "warn") : ""), role: "status" }, msg ? msg.text : ""));
+        }
+        function sayShare(key, text, ok) { shareMsg = { key, text, ok }; renderShares(); }
+
+        async function cutShare(link, key) {
+            document.querySelectorAll(".partage-lien .btn").forEach(b => { b.disabled = true; });
+            try {
+                await server("revokeQuizShare", pw(), link.id);
+                SHARE = Object.assign({}, SHARE, { links: SHARE.links.filter(l => l.id !== link.id) });
+                shareCut = null;
+                sayShare(key, "Lien coupé.", true);
+            } catch (e) { sayShare(key, "Le lien n'est pas coupé : " + e.message, false); }
+            shareFocus("sms-" + key);
+        }
+
+        // Le lien est créé avant l'ouverture de la feuille : « Ouvrir Messages » est alors un vrai lien, immédiat
+        async function openShareSheet(it, kind, n) {
+            const key = shareKey(kind, it.id), cred = pw(), data = DATA, sheet = $("partage-feuille");
+            const send = document.getElementById("sms-" + key);
+            if (sheet.open || send.disabled) return;
+            send.disabled = true;
+            send.textContent = "Préparation…";
+            let made;
+            try { made = await server("createQuizShare", cred, kind, it.id); }
+            catch (e) { sayShare(key, e.message, false); shareFocus("sms-" + key); return; }
+            if ($("admin-area").hidden || DATA.moi.pseudo !== data.moi.pseudo) { server("revokeQuizShare", cred, made.id).catch(() => {}); return; }
+            SHARE = Object.assign({}, SHARE, { links: SHARE.links.concat({ id: made.id, kind, quizId: it.id, expires: made.expires }) });
+            shareMsg = null;
+            renderShares();
+
+            const url = location.origin + "/q#" + made.token, text = SHARE_TEXT + url;
+            const phone = matchMedia("(pointer: coarse)").matches;
+            const state = h("p", { class: "partage-etat", role: "status" });
+            let used = false;   // lien ouvert dans Messages ou copié : fermer la feuille ne le coupe plus
+            const use = t => { used = true; state.className = "partage-etat"; state.textContent = t; close.textContent = "Terminé"; };
+            const messages = h("a", { class: phone ? "btn" : "partage-linkish", href: "sms:?&body=" + encodeURIComponent(text),
+                onclick: () => use("Le lien est prêt. Tu peux le couper quand tu veux.") }, "📩 Ouvrir Messages");
+            const copy = h("button", { class: phone ? "partage-linkish" : "btn", type: "button", onclick: async () => {
+                if (await copyInSheet(text)) use("Lien copié. Colle-le dans ton message.");
+                else {
+                    state.className = "partage-etat warn";
+                    state.textContent = "Copie impossible. Sélectionne le message ci-dessous et copie-le.";
+                    used = true; close.textContent = "Terminé";
+                    if (!sheet.querySelector("textarea")) { const t = h("textarea", { readonly: "", rows: "3", "aria-label": "Message à copier" }); t.value = text; state.after(t); t.select(); }
+                }
+            } }, "Copier le lien");
+            const close = h("button", { class: "partage-linkish", type: "button", onclick: () => finish() }, "Annuler");
+            async function finish() {
+                if (close.disabled) return;
+                if (used) sayShare(key, "Le lien est prêt. Tu peux le couper quand tu veux.", true);
+                else {
+                    close.disabled = true;
+                    messages.removeAttribute("href"); copy.disabled = true;
+                    try {
+                        await server("revokeQuizShare", cred, made.id);
+                        SHARE = Object.assign({}, SHARE, { links: SHARE.links.filter(l => l.id !== made.id) });
+                        renderShares();
+                    } catch (e) { sayShare(key, "Le lien n'a pas pu être annulé : coupe-le ici.", false); }
+                }
+                sheet.close();
+                sheet.replaceChildren();
+                shareFocus("sms-" + key);
+            }
+            sheet.oncancel = e => { e.preventDefault(); finish(); };   // touche Échap ou geste retour
+            sheet.replaceChildren(
+                h("span", { class: "partage-emo", "aria-hidden": "true" }, it.emoji || "📘"), h("h3", { id: "partage-titre" }, it.titre),
+                h("p", { class: "partage-faits" }, (n > 10 ? "10 questions sur " + n : n + " questions") + " · sans compte · valable 7 jours"),
+                h("div", { class: "partage-bulle" }, SHARE_TEXT + location.host + "/q#" + made.token.slice(0, 6) + "…"),
+                h("p", { class: "partage-avis" }, "Vérifie que le titre et les questions ne contiennent aucun nom. Tu ne verras ni les réponses ni le score."),
+                phone ? messages : copy, h("div", { class: "partage-deux" }, phone ? copy : messages, close), state);
+            sheet.showModal();
+            (phone ? messages : copy).focus({ preventScroll: true });
+        }
+        // Dans une feuille modale, le repli de copyText (zone de texte ajoutée à la page) ne peut pas être sélectionné
+        async function copyInSheet(text) {
+            try { await navigator.clipboard.writeText(text); return true; } catch (e) { return false; }
+        }
+
+        // ---------- réglage (administrateur principal) ----------
+        function showSharePanel(open) {
+            $("partage-panel").hidden = !open;
+            if (!open) { $("partage-status").className = "status"; $("partage-status").textContent = ""; }
+        }
+        async function openSharePanel() {
+            showPwPanel(false); showExportPanel(false); showUxPanel(false); showFilPanel(false);
+            showSharePanel(true);
+            $("partage-switch").disabled = true;
+            showStatus($("partage-status"), "info", "Chargement…");
+            $("partage-panel").scrollIntoView({ block: "start" });
+            try {
+                const st = await server("getShareSettings", pw());
+                $("partage-switch").setAttribute("aria-checked", String(st.on));
+                $("partage-switch").disabled = false;
+                $("partage-status").className = "status"; $("partage-status").textContent = "";
+            } catch (e) { showStatus($("partage-status"), "err", e.message); }
+        }
+        $("partage-switch").addEventListener("click", async () => {
+            const sw = $("partage-switch"), status = $("partage-status");
+            sw.disabled = true;
+            showStatus(status, "info", "Enregistrement…");
+            try {
+                const st = await server("setShareAccess", pw(), sw.getAttribute("aria-checked") !== "true", []);
+                sw.setAttribute("aria-checked", String(st.on));
+                showStatus(status, "ok", st.on ? "Envoi par SMS activé pour ta famille." : "Envoi par SMS désactivé. Tous les liens sont coupés.");
+                await loadShares();
+            } catch (e) { showStatus(status, "err", e.message); }
+            sw.disabled = false;
+        });
+        $("partage-close").addEventListener("click", () => showSharePanel(false));
+        $("menu-partage").addEventListener("click", () => { closeMenu(); openSharePanel(); });
+        ["menu-parents", "menu-export", "change-pw", "menu-ux", "menu-fil"].forEach(id => $(id).addEventListener("click", () => showSharePanel(false)));
+
         // Administrateur : partager / ne plus partager une leçon avec des familles (cases à cocher) : enregistré tout de suite
         async function setShare(kind, id, familles, msgEl, lockEl) {
             const inputs = lockEl ? [...lockEl.querySelectorAll("input")] : [];
