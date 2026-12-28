@@ -11,7 +11,7 @@ const { applyTheme } = require('./theme/theme.cjs');   // identité visuelle QUI
 
 // ---------- serveur ----------
 const contenu = read('Contenu.gs');
-const code = ['Code.gs', 'contract.js', 'recall.js', 'mastery.js', 'admission.js'].map(read).join('\n');
+const code = ['Code.gs', 'contract.js', 'recall.js', 'mastery.js', 'admission.js', 'partage.js'].map(read).join('\n');
 const names = new Set();
 for (const src of [contenu, code]) {
   for (const m of src.matchAll(/^function\s+([A-Za-z_$][\w$]*)\s*\(/gm)) names.add(m[1]);
@@ -103,7 +103,17 @@ parents = replaceOnce(parents, '<title>QUIZy · Parents</title>', head('manifest
 parents = parents.replace(EXEC, '/exec').replace('href="/exec"', 'href="/"');
 parents = replaceOnce(parents, '$("to-student").getAttribute("href") + "?p=admin"', 'location.origin + "/parents"', 'adresse de l\'espace parents à donner');
 
-for (const [n, t] of [['index.html', eleve], ['parents.html', parents]]) {
+// Page du destinataire d'un quiz envoyé par SMS (/q) : même vignette que les invitations, trophée du pack d'assets
+const invitationPreview = sharePreview({
+  title: 'QUIZy · À toi de jouer !',
+  description: 'Ouvre ton lien pour commencer ton quiz sur QUIZy.',
+  image: 'quizy-apercu-invitation.png',
+  alt: 'QUIZy. À toi de jouer ! Deux cartes illustrées, avec un point d’interrogation et une coche.',
+});
+const partage = replaceOnce(fs.readFileSync(path.join(ROOT, 'static', 'q.html'), 'utf8'), '<!-- apercu-partage -->', invitationPreview, 'aperçu de partage du quiz par SMS');
+fs.copyFileSync(path.join(ROOT, 'theme', 'trophy-badge.svg'), path.join(OUT, 'trophee.svg'));
+
+for (const [n, t] of [['index.html', eleve], ['parents.html', parents], ['q.html', partage]]) {
   if (/\/exec|script\.google\.com/.test(t)) throw new Error('build : une adresse Apps Script reste dans ' + n);
   fs.writeFileSync(path.join(OUT, n), t);
 }
@@ -116,12 +126,7 @@ for (const f of fs.readdirSync(OUT).sort()) {
   const ext = f.split('.').pop(), buf = fs.readFileSync(path.join(OUT, f)), text = !['png','ico','webp','woff2'].includes(ext);
   files['/' + f] = { type: MIME[ext] || 'application/octet-stream', text, body: text ? buf.toString('utf8') : buf.toString('base64') };
 }
-files['/index.html'].invitationPreview = sharePreview({
-  title: 'QUIZy · À toi de jouer !',
-  description: 'Ouvre ton lien pour commencer ton quiz sur QUIZy.',
-  image: 'quizy-apercu-invitation.png',
-  alt: 'QUIZy. À toi de jouer ! Deux cartes illustrées, avec un point d’interrogation et une coche.',
-});
+files['/index.html'].invitationPreview = invitationPreview;
 // ---------- médias du fil (module « Découvrir ») : PAS dans public/ ; servis seulement par la route protégée /decouvrir/ ----------
 const DQ = path.join(ROOT, 'decouvrir'), DQ_MIME = { webm: 'video/webm', mp4: 'video/mp4', jpg: 'image/jpeg' };
 const dq = {};

@@ -70,6 +70,21 @@ function cfLoad() {
   cfMods = { DatabaseSync, core: require(CF + 'src/core.js'), router: require(CF + 'src/router.js'), assets: require(CF + 'src/assets.js'), files: require(CF + 'src/files.gen.js') };
   return cfMods;
 }
+// Tests seulement : même cœur, recompilé hors du dépôt avec SHARE_PILOT = false. La vraie appli n'a aucun réglage pour cela :
+// ni variable d'environnement, ni propriété, ni paramètre ne lève le pilote de l'envoi par SMS.
+let horsPilote = null;
+function cfCoreHorsPilote() {
+  if (horsPilote) return horsPilote;
+  cfLoad();
+  const dir = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'quizy-hors-pilote-'));
+  process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
+  const app = fs.readFileSync(CF + 'src/app.gen.js', 'utf8'), verrou = 'var SHARE_PILOT = true;';
+  if (app.split(verrou).length !== 2) throw new Error('harnais : « ' + verrou + ' » attendu une seule fois dans app.gen.js');
+  fs.writeFileSync(dir + '/package.json', '{"type":"module"}');
+  fs.writeFileSync(dir + '/app.gen.js', app.replace(verrou, 'var SHARE_PILOT = false;'));
+  for (const f of ['core.js', 'decouvrir.gen.js']) fs.copyFileSync(CF + 'src/' + f, dir + '/' + f);
+  return (horsPilote = require(dir + '/core.js'));
+}
 function sqlOf(db) {
   return { exec(q, ...b) { const st = db.prepare(q); const rows = /^\s*select/i.test(q) ? st.all(...b) : (st.run(...b), []); return { toArray: () => rows }; } };
 }
@@ -89,8 +104,8 @@ function startServer() {
   });
   srv.listen(PORT, '127.0.0.1'); srv.unref();
 }
-function makeWorldCf(initial = { ADMIN_PASSWORD: 'secret' }, { timeZone, env = {}, now: start } = {}) {
-  const { DatabaseSync, core } = cfLoad();
+function makeWorldCf(initial = { ADMIN_PASSWORD: 'secret' }, { timeZone, env = {}, now: start, horsPilote: sansPilote = false } = {}) {
+  const { DatabaseSync } = cfLoad(), core = sansPilote ? cfCoreHorsPilote() : cfMods.core;
   startServer();
   // Les parcours de séance sont ouverts à midi. Les tests d’horaires fournissent leur propre instant.
   let now = start ?? new Date().setUTCHours(12, 0, 0, 0);
@@ -111,7 +126,11 @@ function makeWorldCf(initial = { ADMIN_PASSWORD: 'secret' }, { timeZone, env = {
   });
   const world = { props, advance: ms => { now += ms; }, now: () => now, core: c, ctx: c.app, target: 'cloudflare', sql,
     // un autre « démarrage » du Durable Object sur la même base (ex. avec d'autres variables d'environnement)
-    reopen: (env2 = env) => core.createCore({ sql, DateImpl: FakeDate, env: env2, testTimeZone: tz }) };
+    reopen: (env2 = env) => core.createCore({ sql, DateImpl: FakeDate, env: env2, testTimeZone: tz }),
+    // la même base relue par la version livrée (utile pour un monde « horsPilote »)
+    relireLivre: () => cfMods.core.createCore({ sql, DateImpl: FakeDate, env, testTimeZone: tz }),
+    // le serveur HTTP répond pour ce monde (par défaut : le dernier créé)
+    servir: () => { current = world; } };
   world.call = async (fn, args) => { const r = c.call(fn, args); return r.error !== undefined ? { err: r.error } : { ok: r.value }; };
   world.handler = null;   // un test peut remplacer le serveur (pannes simulées) : (fn, args) → { ok } | { err }
   world.serve = async rq => {
