@@ -1,6 +1,6 @@
 # Historique de la migration de QUIZy vers Cloudflare
 
-La migration est terminée. Le guide actuel se trouve dans [CLAUDE.md](../CLAUDE.md). Pour reprendre le développement, utiliser [docs/REPRISE.md](REPRISE.md). Les étapes ci-dessous décrivent le transfert de novembre 2026.
+La migration est terminée. Ce document est une **archive** : les guides actuels sont [AGENTS.md](../AGENTS.md), [ARCHITECTURE.md](ARCHITECTURE.md) et [INFRASTRUCTURE.md](INFRASTRUCTURE.md) ; l'état du projet est dans [HANDOVER.md](HANDOVER.md). Les étapes ci-dessous décrivent le transfert de novembre 2026, avec les noms de fichiers de l'époque (`CLAUDE.md`, `docs/REPRISE.md`, `docs/LOGIQUE-APP.md` = aujourd'hui `AGENTS.md`, `docs/HANDOVER.md`, `docs/BUSINESS_RULES.md`).
 
 **Nom de l'application : QUIZy** (décision de l'utilisateur, 16/11/2026). Partout : titre des pages et des onglets, nom de
 l'appli installée sur l'écran d'accueil (manifest : `name` et `short_name` « QUIZy »), Worker `quizy`, adresse
@@ -114,4 +114,4 @@ Branche, code (`cloudflare/` : `wrangler.toml`, `src/worker.js`, `src/store.js`,
 
 ## Reprendre le développement
 
-Utiliser le [prompt de passation](REPRISE.md#prompt-à-copier-dans-claude-code-ou-codex) et la procédure Cloudflare actuelle. L’ancienne application Apps Script est figée et reste en ligne.
+Utiliser le message de reprise de [HANDOVER.md](HANDOVER.md) et la procédure de publication actuelle ([INFRASTRUCTURE.md](INFRASTRUCTURE.md) §6). L’ancienne application Apps Script est figée et reste en ligne.
