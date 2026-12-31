@@ -8,5 +8,5 @@ PWA d'analyse de match et d'aide à la décision pédagogique pour les entraîne
 - `src/` : interface React — `observer/` (parent au bord du terrain, hors ligne), `coach/`, `pub/` (invitation, quiz, landing), `admin/`.
 - `tests/` : `unit/` (Vitest), `e2e/` (Playwright).
 
-Voir `PROJECT_STATUS.md` (état, commandes, mise en ligne) et `DECISIONS.md` (choix et hypothèses).
+Commencer par [AGENTS.md](AGENTS.md). Puis : [HANDOVER.md](HANDOVER.md) (état et suite), [ARCHITECTURE.md](ARCHITECTURE.md), [BUSINESS_RULES.md](BUSINESS_RULES.md), [INFRASTRUCTURE.md](INFRASTRUCTURE.md), [DECISIONS.md](DECISIONS.md), [TESTING.md](TESTING.md).
 Projet indépendant de QUIZy : aucun fichier ni aucune ressource en commun.
