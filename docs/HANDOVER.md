@@ -14,7 +14,7 @@ Les états datés plus bas sont un **journal** : ils décrivent le passé et ne 
 | Production | Worker `quizy`, version `8cef0795-f666-48c0-8b40-639e5e15a4c5`, publiée le 28 décembre par le workflow « Publier QUIZy » ([exécution](https://github.com/GMASSOT31/test/actions/runs/52205609940)), toutes étapes vertes |
 | Vérification en ligne | Faite par le workflow seulement : `/`, `/parents`, `enquete.js`, `decouvrir.js` identiques à la construction, Fil fermé aux anonymes. **Le site n’a pas pu être ouvert depuis la session** (réseau filtré) : `/q` en ligne non contrôlé |
 | Tests sur `5467c37` | 46 suites, 1 401 contrôles ; 45 suites vertes ; `33-partage-familles` garde ses 7 échecs anciens ([TESTING.md](TESTING.md) §5). Suite 49 : 152 contrôles, 0 échec. Recettes « Préparer un contrôle » et Bienvenue : réussies |
-| PR ouvertes | Aucune côté application. La PR de documentation « continuité 2027 » (branche `docs/continuite-2027`) attend la relecture du propriétaire ; elle ne change aucun fichier applicatif |
+| PR ouvertes | Aucune côté application. La [PR nº 85](https://github.com/GMASSOT31/test/pull/85) (documentation de continuité, branche `docs/continuite-2027`) attend la relecture du propriétaire ; elle ne change aucun fichier applicatif. La PR nº 84 concerne un autre projet (MANAGy) et vise sa propre branche, pas `main` : hors périmètre |
 | Fonctions coupées par défaut | Fil (`discover_access`) et envoi par SMS (`share_access`) : **état réel en production inconnu** (aucune lecture des données réelles). L’envoi par SMS reste de toute façon limité à la famille du propriétaire par `SHARE_PILOT` |
 
 ### Travaux en cours
@@ -23,7 +23,7 @@ Les états datés plus bas sont un **journal** : ils décrivent le passé et ne 
   Restent à faire par le propriétaire : essais T1 à T6 du cahier sur de vrais iPhone et Android, lecteurs d’écran, puis
   décision d’ouvrir ou non à d’autres familles. Ne pas lever `SHARE_PILOT` sans son accord explicite.
 - **Essai du Fil** en famille : retour du propriétaire attendu depuis le 18 décembre.
-- **Documentation de continuité** : PR à relire et à fusionner par le propriétaire.
+- **Documentation de continuité** : PR nº 85 à relire et à fusionner par le propriétaire.
 
 ### Anomalies et points de vigilance connus
 
