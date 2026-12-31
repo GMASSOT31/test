@@ -1,5 +1,9 @@
 # MANAGy — décisions techniques et hypothèses
 
+Ce journal garde **pourquoi** MANAGy est fait ainsi. Les règles en vigueur sont dans [BUSINESS_RULES.md](BUSINESS_RULES.md), l'état du projet dans [HANDOVER.md](HANDOVER.md).
+Les sections suivent l'ordre chronologique (du 6 au 8 décembre 2026). Quand deux passages se contredisent, **le plus récent l'emporte** : plusieurs choix du premier jour ont été remplacés ensuite, et la section « Solutions écartées », en fin de fichier, les récapitule.
+Toute nouvelle décision s'ajoute à la suite, datée, avec sa raison et ce qui a été écarté.
+
 Chaque choix ci-dessous est le plus simple et le plus réversible compatible avec le cahier des charges.
 
 ## Projet et hébergement
@@ -104,3 +108,59 @@ Chaque choix ci-dessous est le plus simple et le plus réversible compatible ave
 - **Ateliers par poste dans « Planifier »** : chaque point à travailler a un atelier ciblé (28 fiches dans `shared/positions.ts`). La liste s'appuie sur les cinq dernières rencontres appréciées ; un point relevé sur plusieurs matchs remonte en tête et affiche son nombre de matchs. Les points d'appui sont rappelés sous chaque poste.
 - L'appréciation ne modifie pas l'analyse automatique : les deux lectures restent distinctes. Les croiser (par exemple relier « relance dans l'axe » aux occasions concédées) est une suite possible.
 - Le match d'exemple n'est pas proposé à l'appréciation.
+
+## Solutions écartées, et pourquoi
+
+Ce tableau évite de refaire des essais déjà tranchés.
+
+### Produit et ergonomie
+
+| Écarté | Remplacé par | Raison |
+|---|---|---|
+| Accueil du coach avec chiffres, priorité et dernier match | Trois choix : Observer, Analyser, Planifier | Jugé « trop chargé, agressif, trop complexe » par le propriétaire (8 décembre) |
+| Première carte de l'accueil en grand aplat vert | Trois cartes sombres de même poids | Même remarque sur le côté agressif |
+| Inversion automatique du sens d'attaque à la mi-temps | Orientation fixe, camp du parent en bas | Le parent appartient à une équipe : il doit toujours voir son camp au même endroit (7 décembre) |
+| Trois boutons de territoire sous le terrain | Les deux moitiés du terrain servent de boutons | Un seul geste à apprendre, et le terrain reste le centre de l'attention |
+| Barre « préciser l'origine » après chaque tir (8 origines) | Trois coups de pied arrêtés dans la fenêtre de tir | Trop de choix pour un parent ; le coach garde la liste complète en correction |
+| Localisation du tir en un seul toucher | Deux temps, avec vue agrandie | Terrain trop petit pour être précis au doigt |
+| Vue agrandie très serrée (zoom 2,3) | Zoom 1,75, fenêtre plus haute | On perdait ses repères sur le terrain |
+| Choix de la mission à chaque invitation | Un seul lien par défaut, tirs et camp | Une décision de moins pour le coach |
+| Territoire en module facultatif, coupé par défaut | Actif par défaut | Le camp du ballon fait partie de la nouvelle saisie |
+| Libellés techniques (« Non cadré », « Montant ») pour le parent | Mots simples et pictogrammes | Utilisable par quelqu'un qui ne connaît pas le football |
+| Tuile « Analyse avec algorithme IA » | « Analyse automatique — l'algorithme MANAGy seul » | Le moteur est fait de règles fixes ; parler d'IA serait inexact. Choix de l'agent, soumis au propriétaire |
+| Texte libre dans l'appréciation du coach | Questions fermées par poste | Demande du propriétaire : rapide, comparable d'un match à l'autre, sans nom d'enfant |
+
+### Acquisition et offre
+
+| Écarté | Remplacé par | Raison |
+|---|---|---|
+| Questionnaire en 7 questions avec écran de transition | 5 questions, la présentation suit aussitôt | Refonte demandée le 6 décembre ; pas d'écran d'attente artificiel |
+| Invitations « entraîneur » à usage unique, avec quota | Lien personnel réutilisable par adhérent | Parrainage durable, avec suivi des filleuls et reconduction |
+| Aucune inscription publique | Essai grand public de 5 matchs | Demande du propriétaire ; l'année offerte reste réservée aux filleuls |
+| Code adhérent obligatoire à toute inscription | Facultatif, réglable par l'administrateur | Incompatible avec l'essai grand public ; le lien de parrainage suffit |
+| Paiement en ligne | Demande d'adhésion, activation manuelle | Aucun service payant ni prestataire de paiement décidé |
+| Rappels par e-mail ou SMS | Messages dans l'application | Aucun service d'envoi ; contrainte « zéro coût » |
+| Commission ou classement des parrains | Rien | Le cahier des charges exclut tout système pyramidal |
+| « Satisfait ou remboursé », compte à rebours, stock limité | « Garantie 5 matchs — zéro risque financier » | Rien n'est payé au départ ; pas de fausse urgence |
+
+### Technique
+
+| Écarté | Retenu | Raison |
+|---|---|---|
+| Dépôt dédié dès le départ | Dossier `managy/` dans le dépôt existant | La session n'avait accès qu'à ce dépôt ; choix réversible. **À revoir** (voir HANDOVER.md) |
+| Appel à une IA pour les diagnostics | Règles déterministes | Coût nul, résultats reproductibles et explicables |
+| Stocker les statistiques calculées | Recalcul à chaque lecture | Pas de cache à invalider après une correction |
+| Fiches d'ateliers en base | Fichiers `shared/drills.ts` et `shared/positions.ts` | Versionnées avec le code ; l'édition par l'administrateur n'était pas demandée |
+| `pointerdown` sur le terrain | `click` | Sur un vrai toucher, la fenêtre s'ouvrait puis se refermait aussitôt |
+| Police chargée depuis un service extérieur | Police embarquée | Rapidité, hors ligne, confidentialité |
+| Photographies de banque d'images | Huit visuels générés une fois | Réseau de la session fermé aux banques d'images ; aucune photo fournie |
+| Modèles d'image FLUX schnell et Phoenix | Lucid Origin | Le premier n'acceptait pas le format portrait ; le second était moins photographique |
+| Jeton API Cloudflare collé dans un formulaire | Connexion Wrangler validée par le propriétaire | Le jeton saisi était mal formé, deux fois. **Solution provisoire** (voir INFRASTRUCTURE.md) |
+| Simulation dans une page à part pour chaque idée | Rendu réel photographié par les tests | Plus fidèle ; la simulation n'a servi qu'une fois, pour la saisie du parent |
+
+## Continuité (31 décembre 2026)
+
+- La documentation permanente est répartie en sept fichiers dans `managy/` : `AGENTS.md`, `ARCHITECTURE.md`, `BUSINESS_RULES.md`, `INFRASTRUCTURE.md`, `DECISIONS.md`, `HANDOVER.md`, `TESTING.md`. Objectif : qu'un autre agent ou un développeur reprenne le projet sans la conversation d'origine.
+- `PROJECT_STATUS.md` est remplacé par `HANDOVER.md` ; il n'en reste qu'un renvoi.
+- Ce journal n'a pas été réécrit : il garde la trace des décisions dans l'ordre où elles ont été prises.
+
