@@ -1,10 +1,17 @@
-# QUIZy — logique complète de l'application de révision
+# QUIZy — règles métier et pédagogiques
 
-Document de référence : **tout ce que l'application fait, et pourquoi**, indépendamment de la plateforme (Google Apps Script aujourd'hui).
-À lire avant toute réécriture ou migration : une nouvelle version doit respecter chaque règle ci-dessous (les suites `tests/` les vérifient).
+Document de référence : **tout ce que l'application fait, et pourquoi**, indépendamment de la plateforme.
+À lire avant toute modification d'un comportement, toute réécriture ou toute migration : une nouvelle version doit respecter
+chaque règle ci-dessous (les suites `tests/` les vérifient). Ce fichier s'appelait `docs/LOGIQUE-APP.md` jusqu'au 31 décembre 2026.
 
-Sources : `apps-script/Code.gs` (serveur), `apps-script/Index.html` (page élève), `apps-script/admin.html` (espace parents),
-`apps-script/Contenu.gs` (leçons fournies). Voir aussi `docs/PARCOURS-V3.md` (genèse du parcours) et `docs/REPRISE.md` (exploitation).
+Sources : `cloudflare/source/Code.gs` et ses modules (serveur), `cloudflare/source/Index.html` (page élève),
+`cloudflare/source/admin.html` (espace parents), `cloudflare/source/Contenu.gs` (leçons fournies). Le dossier `apps-script/` est
+l'ancienne version, figée. Voir aussi [ARCHITECTURE.md](ARCHITECTURE.md) (où chaque règle est codée),
+[DECISIONS.md](DECISIONS.md) (pourquoi), [PARCOURS-V3.md](PARCOURS-V3.md) (genèse du parcours).
+
+Les sections 1 à 10 décrivent le socle ; les sections sans numéro qui suivent décrivent les fonctions ajoutées depuis
+décembre 2026. Les seuils chiffrés (intervalles, pourcentages, limites) sont des **choix de produit**, pas des résultats
+mesurés : aucun essai n'a établi leur effet scolaire.
 
 ---
 
@@ -12,9 +19,12 @@ Sources : `apps-script/Code.gs` (serveur), `apps-script/Index.html` (page élèv
 
 | Acteur | Accès | Ce qu'il fait |
 |---|---|---|
-| **Élève (enfant)** | page élève (`/exec`) avec **classe + pseudo + PIN** | révise ses leçons, voit ses progrès, fait des flashcards |
-| **Parent invité** | espace parents (`?p=admin`) avec **pseudo + mot de passe** | gère SA famille : ses enfants, leurs leçons, leur suivi |
+| **Élève (enfant)** | page élève (`/`) avec **classe + pseudo + PIN** | révise ses leçons, voit ses progrès, fait des flashcards |
+| **Parent invité** | espace parents (`/parents`) avec **pseudo + mot de passe** | gère SA famille : ses enfants, leurs leçons, leur suivi |
 | **Administrateur principal** (l'utilisateur) | même espace, son pseudo (`ADMIN_PSEUDO`) | comme un parent + modifie les leçons fournies, invite des familles (code), voit les familles, sauvegarde |
+
+| **Élève invité** (« orphelin ») | lien à durée limitée, sans compte | révise une seule leçon ; peut transmettre à un parent un lien pour créer sa famille |
+| **Destinataire d'un quiz par SMS** | lien `/q#<jeton>`, sans compte | répond à un quiz ; rien n'est enregistré |
 
 Un élève ne voit **que** les leçons et paquets qui lui sont attribués. Un parent ne voit **que** sa famille.
 
@@ -22,8 +32,9 @@ Un élève ne voit **que** les leçons et paquets qui lui sont attribués. Un pa
 
 ## 2. Les données
 
-Stockage clé → valeur (aujourd'hui `PropertiesService`, ~500 Ko au total, 9 Ko par valeur : les gros éléments sont découpés
-en morceaux `<clé>~0, <clé>~1…` avec une tête `{ _chunks, id, ajoute }`).
+Stockage clé → valeur (table `props`, héritée de `PropertiesService` : jauge de ~500 Ko au total, 9 Ko par valeur, les gros
+éléments sont découpés en morceaux `<clé>~0, <clé>~1…` avec une tête `{ _chunks, id, ajoute }`). Mécanique du stockage,
+tables `cache` et `media`, contenu de la sauvegarde : [ARCHITECTURE.md](ARCHITECTURE.md) §5.
 
 | Clé | Contenu |
 |---|---|
@@ -38,13 +49,20 @@ en morceaux `<clé>~0, <clé>~1…` avec une tête `{ _chunks, id, ajoute }`).
 | `srs_<idÉlève>__<idLeçon>` | révision espacée d'un élève sur une leçon (voir §4) |
 | `schema_version` | `'3'` (migration unique déjà faite : anciennes clés `prog_`, `done_`, `parcours_` effacées) |
 | `ADMIN_PSEUDO` | pseudo de l'administrateur principal (choisi à sa 1re connexion) |
-| `ADMIN_PASSWORD` | mot de passe admin en clair (prioritaire ; sert de secours en cas d'oubli) |
+| `ADMIN_PASSWORD` | mot de passe de secours de l'administrateur, prioritaire. Sur Cloudflare ce n'est pas une propriété mais un secret du Worker, **absent en temps normal** ([INFRASTRUCTURE.md](INFRASTRUCTURE.md) §5) |
 | `ADMIN_PASS_HASH` | `sel:hash` quand l'admin a changé son mot de passe depuis l'appli (`ADMIN_PASSWORD` est alors retiré) |
 | `share_access` | `{ on, familles }` : envoi par SMS ; absent = coupé. `familles` est ignoré pendant le pilote. Exclu de la sauvegarde et de l’import |
 | `partage_<id>` | lien SMS : `{ kind, quizId, quizAjoute, fam, famAjoute, created, expires }`. `id` = empreinte du jeton, jamais le jeton. Exclu de la sauvegarde et de l’import |
 | `INVITE_CODE` | code d'invitation `XXXX-XXXX` (absent = inscriptions fermées) |
+| `shares` | partage des leçons entre familles (voir §5 ter) |
+| `guest_<id>` | quiz sur invitation : `{ id, pseudo, ajoute, expires, exam, hash, parentHash, quiz }`. `id` = `invite-<32 hex>` ; `hash` et `parentHash` = empreintes du lien élève et du lien parent à usage unique ; `quiz` = copie de la leçon |
+| `enquete_<id>` | dossier d'une enquête : scènes, `sourceId`, `sourceTitre`, `pour:[idÉlève]`, `fam?` (voir « QUIZy Enquête ») |
+| `discover_access` | réglage du Fil : `{ on, eleves:[ids], maj }` ; absent = coupé |
+| `landing_abc` | compteurs agrégés de la page Bienvenue : par variante `[visites, demandes]`, sans donnée personnelle |
 
 Le cache temporaire `quiz-visible|<idÉlève>` porte le quiz visible, le dernier signal et la dernière réponse signalée. Il expire après 75 secondes, reste limité à l’administrateur principal pour ses propres enfants et ne figure pas dans les exports.
+
+L'enregistrement `srs_…` porte aussi, selon les fonctions utilisées : `memoryCues` (indices personnels), `syn` (dernières synthèses), `ses` (séances), et pour les préparations de contrôle `proofs`, `mock`, `used`, `report`.
 
 **Famille** : champ `fam` = id du parent invité ; absent = famille de l'administrateur principal.
 Les identifiants (`id`) sont des « slugs » du pseudo / titre, rendus uniques (`leo`, `leo-2`…).
@@ -126,6 +144,7 @@ parent (suivi, ou étape 3 de la création IA). Bornes : d'aujourd'hui à 1 an.
 - 2 jours : aujourd'hui, demain à partir de 7 h, puis le rappel facultatif le matin du contrôle. 3 jours : aujourd'hui, demain, la veille.
 - Plus loin : aujourd'hui, demain, J+3, J+7, J+15… (`next = next × 2 + 1`) et **toujours la veille**.
 - Contrôle aujourd'hui : un créneau planifié aujourd’hui s’il reste du temps avant 22 h.
+- Les plans enregistrés avant cette règle (créneaux de nuit) ne sont pas réécrits : ils sont **ramenés dans la plage 7 h – 22 h à la lecture**.
 - Avec un contrôle actif, `dueFor_` place la question à la **prochaine séance du plan** (en express : au moins 59 min plus tard,
   sinon un autre jour) ; une question **ancrée ou maîtrisée** saute à la **dernière** séance. S'il n'y a plus de séance : rythme normal.
 - Changer la date recalcule le plan et ramène les questions déjà travaillées à la prochaine séance.
@@ -263,6 +282,20 @@ définitives : PIN incorrect, leçon inaccessible…). Indicateur « ⏳ Sauvega
   Supprimer / Rétablir. « ➕ Créer une leçon » → choix IA / à la main.
 - **Familles invitées** (administrateur) : code d'invitation (nouveau / fermer), adresse à donner, jauge de stockage, familles
   (enfants, inscription, dernière connexion, nouveau mot de passe, supprimer).
+- **Leçons, depuis le 13 décembre 2026** : trois accès rapides en tête — « Créer un QUIZy » (choix de méthode habituel),
+  « Créer une enquête QUIZy » (import à partir d'un QUIZy), « Créer une discipline » (administrateur principal seulement) —
+  puis une bibliothèque qui place les créations du foyer avant le catalogue. Créer une enquête ouvre « Mes enquêtes » pour
+  faciliter l'attribution.
+- **Disciplines** (administrateur principal) : il crée des disciplines et y classe les éléments par « Gérer » ; un crayon
+  renomme une discipline en gardant son classement. Les quatre rubriques restent distinctes. Ce classement n'a **aucun effet**
+  sur les matières, les attributions ni la progression ; `adminData` ne le renvoie qu'à l'administrateur principal ; il est
+  inclus dans la sauvegarde.
+- **Quiz en cours** (administrateur principal, ses enfants seulement) : la page élève signale le quiz ouvert au début, toutes
+  les 35 secondes et après une réponse ; le signal expire après 75 secondes ; l'onglet Enfants se rafraîchit toutes les
+  25 secondes. La ligne de suivi n'apparaît **que pendant qu'un quiz est ouvert** : sans quiz, la fiche repliée tient sur une
+  ligne. Les comptes invités sont exclus ; aucun historique de ce signal n'est gardé ni exporté.
+- Menu 👤 de l'administrateur principal, en plus : 💾 Exporter toutes les données, 🧭 Parcours UX, ✨ Fil, 📩 Envoi par SMS,
+  📲 Installer l'appli ; dans Familles invitées : Bienvenue (demandes d'admission et compteurs).
 
 ---
 
@@ -299,7 +332,13 @@ Parent (`{pseudo, password}`) : `adminData`, `saveStudent`, `deleteStudent`, `sa
 `setBuiltinAssign`, `setAccess`, `setLessonPlanAdmin`, `setLessonModeAdmin`, `resetProgress`, `changePassword`.
 Administrateur principal : `getBuiltinForEdit`, `saveBuiltin`, `restoreBuiltin`, `setInviteCode`, `resetParentPassword`,
 `deleteFamily`, `backupData`, `getQuizActivity`, `createLessonDiscipline`, `renameLessonDiscipline`, `classifyLesson`. Public (avec code) : `createFamily`.
+Partage entre familles et invitations : `setShare`, `createQuizInvitation`, `removeQuizInvitation` (administrateur principal) ; `quizInvitationFeedback` (élève invité).
+Enquête : `getEnquetePromptData`, `validateEnquete`, `saveEnquete`, `setEnqueteAccess`, `deleteEnquete` (parent) ; `getStudentEnquete`, `checkEnqueteVerdict` (élève).
+Fil : `getDiscoverSettings`, `setDiscoverAccess` (administrateur principal) ; `getDiscoverFeed`, `discoverStatus` (élève autorisé).
+Préparer un contrôle : `sendPreparation`, `extendMock` (parent auteur) ; `startMock`, `submitMock` (élève).
+Bienvenue et admission : `landingVisit`, `requestAdmission` (public) ; `decideAdmission` (administrateur principal).
 Envoi par SMS : `createQuizShare`, `listQuizShares`, `revokeQuizShare` (parent autorisé) ; `getShareSettings`, `setShareAccess` (administrateur principal) ; `openQuizShare`, `checkQuizShareAnswer` (sans compte, avec jeton).
+Toute fonction sans `_` final est appelable par le réseau : chacune commence par son contrôle d'accès ([ARCHITECTURE.md](ARCHITECTURE.md) §4 et §6).
 Les fonctions finissant par `_` sont internes. Écritures sous **verrou** (une à la fois).
 
 ---
@@ -311,12 +350,27 @@ Les fonctions finissant par `_` sont internes. Écritures sous **verrou** (une �
 4. Idempotence par `opId`, première réponse de la séance seule comptée, révision en avance sans effet sur le plan.
 5. Jours calés sur Europe/Paris.
 6. Séparation stricte élèves / familles.
-7. Compiler et lancer les suites Cloudflare avant toute mise en ligne. Le bilan vérifié figure dans [docs/REPRISE.md](REPRISE.md).
+7. Compiler et lancer les suites Cloudflare avant toute mise en ligne ([TESTING.md](TESTING.md)). Le dernier bilan vérifié figure dans [HANDOVER.md](HANDOVER.md).
+8. Le niveau d'une question ne dépend que des réponses de l'enfant : jamais d'une déclaration, d'une correction immédiate ni d'un jeu annexe (flashcards, enquête, Fil, quiz reçu par SMS n'écrivent **rien** dans la révision espacée).
+9. Une correction n'est jamais envoyée au navigateur de quelqu'un qui n'a pas encore répondu quand la règle l'interdit (banque réservée d'un contrôle blanc, quiz reçu par SMS).
+10. Pas de migration ni de changement de schéma : les nouveautés ajoutent des champs ou des clés, les anciennes données restent lisibles telles quelles.
 
 ## QUIZy Enquête
 Une enquête est un contenu secondaire, attaché à un quiz source mais indépendant de son attribution et de sa progression. Le parent part d’un quiz visible, copie le prompt prérempli (énoncés, corrections et explications), puis importe un dossier JSON qu’il peut relire et jouer en aperçu. Aucun envoi automatique à un service d’IA. Le format version 1 accepte jusqu’à quatre scènes ; chacune doit citer des numéros de questions existants et contenir trois témoins, trois indices, un témoignage à réfuter et une preuve unique. Le parent vérifie le fond avant d’attribuer.
 
 Le dossier n’apparaît que pour les enfants cochés de la famille créatrice, tant que la source est accessible à celle-ci. Une mauvaise combinaison témoin/preuve donne un indice de jeu et permet de réessayer ; la bonne combinaison affiche l’explication, puis le jeu continue. Pas de chronomètre ni d’impact sur la révision espacée. Retirer un destinataire ou supprimer le dossier ne change ni les réponses ni la progression du quiz. La suppression d’un élève retire son attribution ; supprimer la famille supprime également ses enquêtes.
+
+Stockage séparé `enquete_<id>`, avec la découpe et la sauvegarde habituelles, sans migration. Une enquête créée reste
+**cachée jusqu'à son attribution** à un ou plusieurs enfants de la même famille ; elle apparaît alors par une tuile dédiée
+dans « Mes leçons », même si l'enfant n'a aucun quiz classique. `getStudentEnquete` et `checkEnqueteVerdict` revérifient
+famille, attribution et visibilité de la source. Une session sur invitation ne reçoit jamais d'enquête. Le prompt ne contient
+ni nom d'élève, ni identifiant, ni image, ni lien.
+
+**Présentation animée.** Le même lecteur sert à l'élève et à l'aperçu des parents. Les trois témoins sont joués par des
+acteurs vectoriels récurrents, **Alma, Basile et Nour** ; le prompt demande de reprendre ces trois noms dans cet ordre fixe,
+l'ordre affiché reste mélangé, et les dossiers anciens gardent leurs noms. La mission, les répliques, les indices et le
+verdict sont lus par la synthèse vocale de l'appareil si elle existe, avec sous-titres, geste de relance et son désactivable.
+Les animations liées à la parole respectent la préférence de mouvement réduit.
 
 ## Fil (module interne « Découvrir »)
 Nom visible : **« Fil »** (onglet élève « ✨ Fil », réglage « Activer le fil »). Les identifiants internes gardent `decouvrir` / `discover`.
@@ -349,6 +403,8 @@ Un parent envoie une leçon par un lien `/q#<jeton>` ; le destinataire répond s
 - **Refus** : fonction coupée, famille retirée ou recréée, leçon supprimée, recréée ou retirée, lien expiré ou coupé : revérifié à chaque ouverture et à chaque réponse, avec le même message partout. Leçon modifiée en cours de partie : le quiz recommence.
 - **Fréquence** : par minute, 5 créations par famille, 60 ouvertures et 120 réponses par lien (compteurs éphémères du cache). Un mauvais jeton ne compte pour aucun lien.
 - **Limite connue** : les questions affichées et les corrections déjà reçues restent sur le téléphone du destinataire après la coupure.
+- **Mots** : QUIZy n'envoie aucun SMS, il ouvre Messages avec un texte prérempli. L'écran dit « Le lien est prêt », jamais « SMS envoyé ».
+- **Règles de code** : `openQuizShare` construit sa réponse par liste blanche (ne jamais y copier une question entière) ; la correction vient de `checkQuizShareAnswer`, une réponse à la fois ; le jeton n'est ni enregistré ni journalisé ; aucune réponse, aucun score, aucune progression côté serveur. Ne pas lever `SHARE_PILOT` sans accord explicite du propriétaire.
 - Tests : suite 49 (`tests/49-partage-sms.js`).
 
 ## Préparations quizy-1 et admissions
